@@ -103,6 +103,8 @@ export class View {
     const pal = (this.pal = paletteFor(race.config.conditions));
     this.scene.background = new THREE.Color(pal.sky);
     this.scene.fog = new THREE.Fog(pal.sky, pal.fogNear, pal.fogFar);
+    const { u } = this.post, { fog } = race;
+    if (fog) { u.fog.value.set(fog.bottom, fog.top, fog.edge, fog.deep); u.fogColor.value.set(pal.mist); } else u.fog.value.set(0, 0, 1, 0);
     this.world = new World(race.track, race.surface, pal);
     this.models = race.entries.map((e) => this.model(e.car));
     this.props = new RoadProps(race, pal);
@@ -311,6 +313,10 @@ export class View {
     const sx = Math.round(this.target.x / 2) * 2, sy = Math.round(this.target.y / 2) * 2, sz = Math.round(this.target.z / 2) * 2;
     this.sun.target.position.set(sx, sy, sz);
     this.sun.position.set(sx + d[0] * 100, sy + d[1] * 100, sz + d[2] * 100);
+    const { u } = this.post, lamps = (car.lampOutput(0) + car.lampOutput(1)) / 2;
+    u.eye.value.set(p.x, p.y + 1, p.z);
+    u.time.value = this.time;
+    u.beam.value.set(Math.cos(p.yaw), 0, Math.sin(p.yaw)).multiplyScalar(0.001 + 0.16 * this.pal.dark * lamps);
     this.exposure(race, focus);
     this.post.render(this.renderer, this.scene, this.camera);
   }

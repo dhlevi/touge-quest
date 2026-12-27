@@ -157,7 +157,7 @@ class Game {
     const s = this.setup, rival = s.rival === 'none' ? null : RIVALS[s.rival];
     return {
       seed: s.seed, length: s.length, direction: s.direction,
-      conditions: { weather: s.weather, time: s.time, season: s.season }, crowd: 0.35,
+      conditions: { weather: s.weather, time: s.time, season: s.season, ...(s.fog !== 'none' && { fog: s.fog }) }, crowd: 0.35,
       entries: [
         { carId: s.carId, tyre: s.tyre, driver: s.mode === 'watch' ? { name: 'Local hero', skill: 0.7, aggression: 0.6 } : undefined },
         // Rivals know what the weather is doing.

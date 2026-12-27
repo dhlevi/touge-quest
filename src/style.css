@@ -42,6 +42,8 @@ h2 { font-size: 27px; font-weight: 700; line-height: 1.1; }
 .pass-body { display: grid; grid-template-columns: 132px 1fr; gap: 20px; margin-top: 16px; }
 .pass-map svg { width: 100%; display: block; }
 .route-bg, .route-fg { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+
+.route-fog { fill: none; stroke: #dfe8ec; stroke-opacity: .34; stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
 .route-bg { stroke: rgb(0 0 0 / .55); stroke-width: 7; }
 .route-fg { stroke: var(--text); stroke-width: 2.6; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; }

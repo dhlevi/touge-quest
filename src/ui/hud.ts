@@ -1,6 +1,7 @@
 import { clamp, clamp01 } from '../sim/math';
 import { FADE_START, type Vehicle } from '../sim/vehicle';
 import type { Entry, Race } from '../sim/race';
+import type { FogBank } from '../sim/fog';
 import type { Corner, Track } from '../sim/track';
 import { LOOK_TIME, SITE_NAME } from '../sim/hazards';
 import { label } from '../keys';
@@ -33,6 +34,15 @@ export function routePath(track: Track, w: number, h: number, pad = 8) {
   let d = '';
   for (let i = 0; i < track.n; i += 3) { const [a, b] = at(xs[i], zs[i]); d += `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`; }
   return { d, at };
+}
+
+/** Pale smudges along the map where fog lies on the road. Goes under the route. */
+export function fogPaths(track: Track, fog: FogBank | null, at: (x: number, z: number) => [number, number]): string {
+  return (fog?.stretches(track) ?? []).map(([a, b]) => {
+    let d = '';
+    for (let i = a; i <= b; i += 3) { const [x, y] = at(track.x[i], track.z[i]); d += `${i > a ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }
+    return `<path d="${d}" class="route-fog"/>`;
+  }).join('');
 }
 
 /** Road-sign arrow for the corner ahead. */
@@ -69,7 +79,7 @@ export class Hud {
       h('div', { class: 'hazard', 'data-id': 'hazard' }, svg('<svg viewBox="0 0 60 54" aria-hidden="true"><path d="M30 4 57 50H3z" fill="#fff" stroke="#e0402c" stroke-width="7" stroke-linejoin="round"/><path d="M30 20v14" stroke="#14171a" stroke-width="5" stroke-linecap="round"/><circle cx="30" cy="42" r="3" fill="#14171a"/></svg>'), h('span', { 'data-id': 'hazardText' })),
       h('div', { class: 'toast', 'data-id': 'toast', role: 'status' }),
       h('div', { class: 'task', 'data-id': 'task' }),
-      h('div', { class: 'route' }, svg(`<svg viewBox="0 0 150 230"><path d="${this.map.d}" class="route-bg"/><path d="${this.map.d}" class="route-fg"/><g data-id="sites"></g><g data-id="dots"></g></svg>`)),
+      h('div', { class: 'route' }, svg(`<svg viewBox="0 0 150 230">${fogPaths(race.track, race.fog, this.map.at)}<path d="${this.map.d}" class="route-bg"/><path d="${this.map.d}" class="route-fg"/><g data-id="sites"></g><g data-id="dots"></g></svg>`)),
       h('div', { class: 'drift', 'data-id': 'drift' }, h('b', { 'data-id': 'driftPts' }), h('span', { 'data-id': 'driftDeg' })),
       h('div', { class: 'big', 'data-id': 'big' }),
       h('div', { class: 'warn', 'data-id': 'warn', role: 'status' }),
@@ -171,6 +181,7 @@ export class Hud {
 
   private warnings(v: Vehicle): string[] {
     const out: string[] = [], { wheels, tyre } = v;
+    if (this.race.fog && this.race.fog.thick(v.y) > 0.5) out.push('Fog');
     if (v.nitrous > 0) out.push(`Nitrous ${v.nitrous.toFixed(1)} s`);
     if (v.stalled) out.push('Stalled: hold clutch and throttle');
     if (v.grind > 0) out.push('Clutch in to shift');

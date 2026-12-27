@@ -6,7 +6,10 @@ export type TimeOfDay = 'day' | 'dusk' | 'night';
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type TyreId = 'street' | 'semislick' | 'winter' | 'ice';
 
-export interface Conditions { weather: Weather; time: TimeOfDay; season: Season }
+/** Where fog lies: filling the valley, a band half way up, or cloud sitting on the top. */
+export type FogKind = 'valley' | 'bank' | 'cloud';
+
+export interface Conditions { weather: Weather; time: TimeOfDay; season: Season; fog?: FogKind }
 
 export interface TyreCompound {
   id: TyreId;

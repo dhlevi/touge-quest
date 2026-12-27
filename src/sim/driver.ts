@@ -1,6 +1,7 @@
 import type { Blocker } from './hazards';
 import { peakPower, type CarSpec } from './cars';
 import type { RoadSurface, TyreCompound } from './conditions';
+import { blindSpeed, fogOn, type FogBank } from './fog';
 import { clamp, G, lerp, smoothstep, wrapAngle } from './math';
 import { Rng } from './rng';
 import type { Track } from './track';
@@ -97,7 +98,12 @@ export function drivingPlan(line: RacingLine, surface: RoadSurface, tyre: TyreCo
   const commit = (lerp(0.55, 0.87, profile.skill) + 0.11 * profile.aggression) * lerp(0.76, 1, clamp(mu * 1.3, 0, 1));
   // Experience is knowing which shiny bits are deep.
   const water = line.waterLimit(surface, tyre, 0, lerp(1.55, 1.08, profile.skill));
-  return line.speedProfile(mu * commit, lerp(0.55, 0.8, profile.skill), water);
+  const fog = fogOn(line.track, surface.conditions);
+  const limit = fog ? Float64Array.from(line.offset, (_, i) => {
+    const v = blindSpeed(fog.sight(line.track.point(i * STEP).y), mu, profile.skill * 0.85 + profile.aggression * 0.15);
+    return water ? Math.min(v, water[i]) : v;
+  }) : water;
+  return line.speedProfile(mu * commit, lerp(0.55, 0.8, profile.skill), limit);
 }
 
 /** Expected time over the pass without driving it: the plan, limited by what the engine can do. */
@@ -126,6 +132,7 @@ export class AiDriver {
   private misjudge = 1;
   private lane: number | null = null;
   private readonly dark: number;
+  private readonly fog: FogBank | null;
 
   constructor(
     readonly profile: DriverProfile, readonly line: RacingLine, surface: RoadSurface,
@@ -133,6 +140,7 @@ export class AiDriver {
   ) {
     this.rng = new Rng(`${seed}:${profile.name}`);
     this.dark = { day: 0, dusk: 0.35, night: 1 }[surface.conditions.time];
+    this.fog = fogOn(line.track, surface.conditions);
     this.plan = drivingPlan(line, surface, tyre, spec, profile);
   }
 
@@ -260,7 +268,8 @@ export class AiDriver {
     for (const b of blockers) {
       if (!this.spotted.has(b.site)) this.spotted.set(b.site, this.rng.chance(0.35 + 0.5 * skill));
       const known = this.spotted.get(b.site)!, closing = Math.max(1, speed - b.v);
-      const look = known ? 34 + closing * 3.2 : lerp(24, 34, 1 - this.dark * 0.5) + closing * lerp(1.3, 1.9, skill);
+      const murk = this.fog ? lerp(1, 0.75, this.fog.thick(car.y)) : 1;
+      const look = murk * (known ? 34 + closing * 3.2 : lerp(24, 34, 1 - this.dark * 0.5) + closing * lerp(1.3, 1.9, skill));
       const gap = b.s0 - s - car.spec.length / 2;
       if (b.s1 < s - car.spec.length / 2 - 0.5 || gap > look) continue;
       // Everything blocking the same stretch counts together.

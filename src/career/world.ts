@@ -1,5 +1,5 @@
 import { CARS, carClass, CLASSES, type CarSpec } from '../sim/cars';
-import type { Conditions, Season, TimeOfDay, TyreId, Weather } from '../sim/conditions';
+import type { Conditions, FogKind, Season, TimeOfDay, TyreId, Weather } from '../sim/conditions';
 import { lerp } from '../sim/math';
 import { passIdentity } from '../sim/names';
 import { Rng } from '../sim/rng';
@@ -91,7 +91,15 @@ export function weatherOn(run: string, day: number): Weather {
     case 'winter': return x < 0.36 ? 'dry' : x < 0.76 ? 'snow' : 'ice';
   }
 }
-export const conditionsOn = (run: string, day: number, time: TimeOfDay): Conditions => ({ season: seasonOn(day), weather: weatherOn(run, day), time });
+/** Some nights fog settles on the mountains. Mostly after rain, and hardly ever in summer. */
+export function fogDay(run: string, day: number): FogKind | undefined {
+  const rng = new Rng(`${run}:fog:${day}`), weather = weatherOn(run, day);
+  const odds = { spring: 0.24, summer: 0.12, autumn: 0.32, winter: 0.18 }[seasonOn(day)] + (weather === 'rain' ? 0.12 : 0);
+  if (!rng.chance(odds)) return undefined;
+  // Rain hangs on the tops; still, dry air sinks into the valley.
+  return rng.chance(0.3) ? 'bank' : rng.chance(weather === 'dry' ? 0.75 : 0.3) ? 'valley' : 'cloud';
+}
+export const conditionsOn = (run: string, day: number, time: TimeOfDay): Conditions => ({ season: seasonOn(day), weather: weatherOn(run, day), time, fog: fogDay(run, day) });
 /** What anyone local would fit for the weather. */
 export const SENSIBLE_TYRES: Record<Weather, TyreId> = { dry: 'street', rain: 'street', snow: 'winter', ice: 'ice' };
 

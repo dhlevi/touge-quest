@@ -2,6 +2,7 @@ import { carById, type CarSpec } from './cars';
 import { RoadSurface, TYRES, type Conditions, type TyreId } from './conditions';
 import { AiDriver, RacingLine, type DriverProfile } from './driver';
 import { CROWD_BONUS, placeCrowd, type Stand } from './crowd';
+import { fogOn, type FogBank } from './fog';
 import { contact, clarity, LiveRoad, LOOK_TIME, sightRange, TRAP_SPEED, type SiteConfig, type Solid } from './hazards';
 import { clamp } from './math';
 import { Track, type Direction } from './track';
@@ -91,6 +92,7 @@ export class Race {
   readonly line: RacingLine;
   readonly entries: Entry[];
   readonly road: LiveRoad;
+  readonly fog: FogBank | null;
   /** Corners with people watching. */
   readonly stands: Stand[];
   /** Seconds of clear looking the player has had at each site. */
@@ -107,6 +109,7 @@ export class Race {
     this.track = new Track(config);
     this.surface = new RoadSurface(config.conditions, config.seed);
     this.road = new LiveRoad(this.track, this.surface, config.sites ?? []);
+    this.fog = fogOn(this.track, config.conditions);
     this.stands = placeCrowd(this.track, config.crowd ?? 0);
     this.line = new RacingLine(this.track);
     for (const id of config.known ?? []) this.looked[id] = LOOK_TIME;
@@ -206,8 +209,8 @@ export class Race {
   private watchRoad(dt: number) {
     const e = this.entries[0], { car } = e;
     if (e.out || e.finishTime !== null || !this.road.sites.length) return;
-    const lamps = (car.lampOutput(0) + car.lampOutput(1)) / 2, { time } = this.config.conditions, range = sightRange(lamps, time);
-    this.clear = clarity(car.speed, lamps, time);
+    const lamps = (car.lampOutput(0) + car.lampOutput(1)) / 2, { time } = this.config.conditions, range = Math.min(sightRange(lamps, time), this.fog?.sight(car.y) ?? Infinity);
+    this.clear = clarity(car.speed, lamps, time) * (1 - 0.3 * (this.fog?.thick(car.y) ?? 0));
     for (const site of this.road.sites) {
       const gap = site.s - car.proj.s, had = this.looked[site.id] ?? 0;
       if (had >= LOOK_TIME || gap > range || gap < -6 || site.bodies.length > 0 && site.bodies.every((b) => b.gone)) continue;

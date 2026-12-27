@@ -1,13 +1,15 @@
 import * as B from '../../career/balance';
 import { cash, days, recordKey, type Activity, type Career, type Match, type Offer, type Report, type SafetyRun, STARTERS } from '../../career/career';
 import { damageOf, dealerStock, needsRepair, repairCost, repairDays, specOf, tyreCost, upgradeCost, UPGRADES, valueOf, type OwnedCar } from '../../career/garage';
-import { ruleLabel, seasonOn, SENSIBLE_TYRES, weatherOn, type Racer, type Venue } from '../../career/world';
+import { conditionsOn, fogDay, ruleLabel, seasonOn, SENSIBLE_TYRES, weatherOn, type Racer, type Venue } from '../../career/world';
 import { carById, carClass, peakPower, type CarSpec } from '../../sim/cars';
 import { TYRES, type TyreId } from '../../sim/conditions';
 import { formatTime, h, svg } from '../dom';
-import { routePath } from '../hud';
+import { fogOn } from '../../sim/fog';
+import { fogPaths, routePath } from '../hud';
 
 type Tab = 'tonight' | 'garage' | 'dealer' | 'region';
+const FOG = { valley: 'fog in the valleys', bank: 'a band of fog half way up', cloud: 'cloud on the tops' } as const;
 const WEATHER = { dry: 'Dry', rain: 'Rain', snow: 'Snow', ice: 'Black ice' } as const;
 const money = (n: number) => `$${n.toLocaleString('en')}`;
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -46,7 +48,7 @@ export class Hub {
     const tab = (id: Tab, name: string) => h('button', { type: 'button', role: 'tab', 'aria-selected': this.tab === id, 'data-key': `tab-${id}`, onclick: () => { this.tab = id; this.message = ''; this.build(); this.el.querySelector('.menu-scroll')!.scrollTop = 0; } }, name);
     this.el.replaceChildren(...[
       h('header', { class: 'status' },
-        h('div', {}, h('h1', {}, s.region.name), h('p', {}, `Day ${s.day}, ${seasonOn(s.day)}. Tonight: ${WEATHER[weatherOn(s.run, s.day)].toLowerCase()}. Tomorrow: ${WEATHER[weatherOn(s.run, s.day + 1)].toLowerCase()}.`)),
+        h('div', {}, h('h1', {}, s.region.name), h('p', {}, `Day ${s.day}, ${seasonOn(s.day)}. Tonight: ${this.sky(s.day)}. Tomorrow: ${this.sky(s.day + 1)}.`)),
         h('dl', {}, h('dt', {}, 'Money'), h('dd', {}, money(s.money)), h('dt', {}, 'Reputation'), h('dd', {}, s.proBeaten ? String(s.rep) : `${s.rep} / ${this.c.repNeeded}`), h('dt', {}, 'Rewinds'), h('dd', {}, String(s.rewinds)), fame && h('dt', {}, 'Known as'), fame && h('dd', {}, fame.name))),
       s.injury && h('p', { class: 'hurt' }, `${s.injury.name}: ${days(s.injury.days)} to heal. Your hands and feet are slower until then.`),
       h('nav', { role: 'tablist' }, tab('tonight', 'Tonight'), tab('garage', 'Garage'), tab('dealer', 'Buy a car'), tab('region', 'Region')),
@@ -60,6 +62,10 @@ export class Hub {
     if (focus) this.el.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus();
   }
 
+  private sky(day: number) {
+    const { run } = this.c.s, fog = fogDay(run, day), w = WEATHER[weatherOn(run, day)].toLowerCase();
+    return fog ? `${w}, ${FOG[fog]}` : w;
+  }
   private place(v: Venue) {
     const p = this.c.s.region.passes[v.pass];
     return `${p.name}, ${(p.length / 1000).toFixed(1)} km ${v.direction}, ${v.time}`;
@@ -206,9 +212,9 @@ export class Hub {
     return [
       h('h2', {}, 'Passes'),
       h('div', { class: 'passes' }, ...s.region.passes.map((p, i) => {
-        const { track } = c.line({ pass: i, direction: 'downhill', time: 'night' }), { d } = routePath(track, 70, 110, 5);
+        const { track } = c.line({ pass: i, direction: 'downhill', time: 'night' }), { d, at } = routePath(track, 70, 110, 5), mist = fogPaths(track, fogOn(track, conditionsOn(s.run, s.day, 'night')), at);
         const best = (dir: string) => s.records[recordKey(p.seed, dir)];
-        return h('div', {}, svg(`<svg viewBox="0 0 70 110" aria-hidden="true"><path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/></svg>`), h('b', {}, p.name),
+        return h('div', {}, svg(`<svg viewBox="0 0 70 110" aria-hidden="true">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/></svg>`), h('b', {}, p.name),
           h('span', {}, `${(p.length / 1000).toFixed(1)} km, ${track.corners.filter((k) => k.kind === 'hairpin').length} hairpins`), h('span', {}, `Down ${best('downhill') ? formatTime(best('downhill')) : '-'}`), h('span', {}, `Up ${best('uphill') ? formatTime(best('uphill')) : '-'}`));
       })),
       h('h2', {}, 'Drivers'), h('p', {}, 'The bar is how good you reckon they are. Race or watch them to narrow it down.'),

@@ -60,6 +60,8 @@ Quick race on the title screen has any car, road and weather with nothing at ris
   steering. Worn tyres and semi-slicks float sooner.
 - **Snow** lies in drifts and in banks at the road's edge, and keeps falling. Deep snow slows you down. Cars press
   tracks into it, so following someone is easier than leading.
+- **Fog** lies at a height: in the valley, half way up, or on the top. You drive into it and out again. Deep in it you see
+  20 to 30 m, so go by the corner signs and the map, where it shows as a pale smudge. Other drivers slow down too.
 
 ## Racing line
 

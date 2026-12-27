@@ -1,5 +1,5 @@
 import { CARS, peakPower } from '../sim/cars';
-import { TYRES, type Season, type TimeOfDay, type TyreId, type Weather } from '../sim/conditions';
+import { TYRES, type FogKind, type Season, type TimeOfDay, type TyreId, type Weather } from '../sim/conditions';
 import { passIdentity, RIVALS, type RivalId } from '../sim/names';
 import type { LineMode } from '../sim/guide';
 import type { Gearbox } from '../sim/vehicle';
@@ -7,11 +7,12 @@ import type { Direction, Track } from '../sim/track';
 import { label } from '../keys';
 import { h, svg } from './dom';
 import { openKeys } from './keyPanel';
-import { routePath } from './hud';
+import { fogPaths, routePath } from './hud';
+import { fogOn } from '../sim/fog';
 
 export interface Setup {
   seed: string; length: number; direction: Direction;
-  weather: Weather; time: TimeOfDay; season: Season;
+  weather: Weather; time: TimeOfDay; season: Season; fog: FogKind | 'none';
   carId: string; tyre: TyreId;
   rival: RivalId | 'none'; rivalCar: string;
   mode: 'drive' | 'watch';
@@ -21,7 +22,7 @@ export interface Setup {
   speedFx: 'full' | 'subtle' | 'off';
 }
 export const DEFAULT_SETUP: Setup = {
-  seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn',
+  seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none',
   carId: 'tanuki', tyre: 'street', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', driftAssist: 'on', racingLine: 'off',
   // Blur and shake can make people ill, so respect the system setting.
   speedFx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full',
@@ -95,11 +96,12 @@ export class Menu {
   refresh() { this.build(); }
 
   showTrack(t: Track) {
-    const { d } = routePath(t, 132, 200);
+    const { d, at } = routePath(t, 132, 200), { fog, time, weather, season } = this.s;
+    const mist = fogPaths(t, fogOn(t, { weather, time, season, fog: fog === 'none' ? undefined : fog }), at);
     const hairpins = t.corners.filter((c) => c.kind === 'hairpin').length;
     const drop = Math.abs(t.y[0] - t.y[t.n - 1]);
     this.map.replaceChildren(
-      svg(`<svg viewBox="0 0 132 200" role="img" aria-label="Map of the pass"><path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/></svg>`),
+      svg(`<svg viewBox="0 0 132 200" role="img" aria-label="Map of the pass">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/></svg>`),
       h('dl', {}, h('dt', {}, 'Corners'), h('dd', {}, String(t.corners.length)), h('dt', {}, 'Hairpins'), h('dd', {}, String(hairpins)), h('dt', {}, t.direction === 'downhill' ? 'Drop' : 'Climb'), h('dd', {}, `${drop.toFixed(0)} m`)));
   }
 
@@ -124,6 +126,7 @@ export class Menu {
             this.choice('length', 'Distance', [[1300, 'Short'], [2200, 'Medium'], [3800, 'Long']]),
             this.choice('time', 'Time', [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']]),
             this.choice('weather', 'Weather', [['dry', 'Dry'], ['rain', 'Rain'], ['snow', 'Snow'], ['ice', 'Black ice']]),
+            this.choice('fog', 'Fog', [['none', 'None'], ['valley', 'In the valley'], ['bank', 'Half way'], ['cloud', 'On the top']]),
             this.choice('season', 'Season', [['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']])))),
         h('section', {},
           h('h2', {}, 'Car'),

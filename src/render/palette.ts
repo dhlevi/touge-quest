@@ -2,6 +2,8 @@ import type { Conditions } from '../sim/conditions';
 
 export interface Palette {
   sky: number; fogNear: number; fogFar: number;
+  /** Colour of fog lying on the mountain. */
+  mist: number;
   sun: number; sunPower: number; sunDir: [number, number, number];
   hemiSky: number; hemiGround: number; hemiPower: number;
   /** 0 day .. 1 night. Drives headlights, lamps and particle brightness. */
@@ -31,6 +33,7 @@ export function paletteFor(c: Conditions): Palette {
   if (wet || c.weather === 'snow') { time.sunPower *= 0.45; time.hemiPower *= 1.15; if (c.time === 'day') time.sky = 0x93a1a8; }
   return {
     ...time, ...season,
+    mist: { day: 0xd3dcdf, dusk: 0xb59a9f, night: 0x2c3a4c }[c.time],
     fogNear: wet || c.weather === 'snow' ? 55 : 90,
     fogFar: wet || c.weather === 'snow' ? 190 : 330,
     asphalt: c.weather === 'snow' ? 0xd5dde2 : wet ? 0x2a2e33 : c.weather === 'ice' ? 0x3b4046 : 0x45484c,

@@ -28,6 +28,7 @@ src/sim/      The game. Pure TypeScript, no DOM or Three.js, deterministic.
   hazards.ts    traffic, roadworks, debris, police and people
   replay.ts     recordings and rewinding
   conditions.ts weather, season, tyre compounds, puddles and ice patches
+  fog.ts        where fog lies, how far you can see in it, how much it slows a driver
   cars.ts       car data
 src/career/   The roguelite around the races: days, money, reputation, garage, betting. Plain data and logic.
 src/render/   Draws a Race. Reads the sim, never writes to it.

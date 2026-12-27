@@ -26,6 +26,13 @@ export class SpeedBlur {
     move: { value: new THREE.Vector3() },
     vignette: { value: 0 },
     aspect: { value: 1 },
+    /** Fog lying at a height, as seen by the driver: bottom, top, edge, and how far they can see in it. 0 is no fog. */
+    fog: { value: new THREE.Vector4(0, 0, 1, 0) },
+    fogColor: { value: new THREE.Color() },
+    eye: { value: new THREE.Vector3() },
+    /** Direction the followed car points, and how hard its lamps light the fog up. */
+    beam: { value: new THREE.Vector3(1, 0, 0) },
+    time: { value: 0 },
   };
 
   constructor() {
@@ -42,7 +49,37 @@ export class SpeedBlur {
         uniform sampler2D tColor, tDepth;
         uniform mat4 viewProj, invViewProj, carInv[CARS];
         uniform vec3 carHalf[CARS], carMove[CARS], move;
-        uniform float vignette, aspect;
+        uniform float vignette, aspect, time;
+        uniform vec4 fog;
+        uniform vec3 fogColor, eye, beam;
+
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){
+          vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+        }
+        float thick(float y){
+          return smoothstep(fog.x - fog.z, fog.x + fog.z, y) * (1. - smoothstep(fog.y - fog.z, fog.y + fog.z, y));
+        }
+        // Fog between the driver and a point, not between the camera and it: the camera
+        // hangs far above, and what matters is how much road the driver has left.
+        vec3 murk(vec3 col, vec3 w){
+          vec3 way = w - eye;
+          float far = length(way);
+          if (far > 260.) { way *= 260. / far; far = 260.; }
+          float sum = 0.;
+          for (int i = 0; i < 6; i++) sum += thick(eye.y + way.y * (float(i) + .5) / 6.);
+          // Drifting wisps, so it is not a perfect circle.
+          float wisp = noise(w.xz * .09 + time * vec2(.35, .2)) * .6 + noise(w.xz * .23 - time * vec2(.2, .45)) * .4;
+          float depth = sum / 6. * far * (.78 + .44 * wisp) * 1.6 / fog.w;
+          float through = exp(-depth * depth);
+          vec3 c = fogColor * (.92 + .16 * wisp);
+          // Headlights light up the fog in front of them.
+          vec2 dir = way.xz / max(length(way.xz), .01);
+          float cone = smoothstep(.55, .98, dot(dir, normalize(beam.xz)));
+          c += vec3(1., .9, .72) * length(beam) * cone * exp(-far / 20.);
+          return mix(c, col, through);
+        }
 
         vec3 worldAt(vec2 uv){
           vec4 p = invViewProj * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2. - 1., 1.);
@@ -79,6 +116,7 @@ export class SpeedBlur {
             }
             col /= sum;
           }
+          if (fog.w > 0.) col.rgb = murk(col.rgb, w);
           float r = length((vUv - vec2(.5, .46)) * vec2(min(aspect, 1.5), 1.));
           col.rgb *= 1. - vignette * smoothstep(.32, .95, r);
           gl_FragColor = vec4(col.rgb, 1.);

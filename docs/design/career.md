@@ -13,6 +13,8 @@ come from the run's world seed. Later regions have better drivers, better cars, 
 
 **Days.** One outing a day: race, practise, watch, challenge the pro, or rest. Garage and dealer visits are free, but work
 takes days. Living costs are charged daily. Seven days to a season; weather follows the season and tomorrow's is known.
+Some nights have fog at one height on every pass: about one in three in autumn or after rain, few in summer. It counts in
+betting odds, safety touge targets and spotter runs.
 
 **Races.** 1 to 5 rivals. Entry rules by drivetrain, body, class, year or power source. Every night has one free open meet
 and one paid race your car can enter, so nobody is stuck. The stake is paid at the start. Quitting, or closing the window,
@@ -99,4 +101,5 @@ Rewinds and replays both rely on the sim being exactly repeatable (`sim/replay.t
 - Does a spotter run feel worth the time? And is it clear when you are going too fast to see?
 - Do grudges feel personal or just annoying? Is leaning on you at level 2 too much?
 - Does the blame for contact match what you saw?
+- Is fog tense or blind? Sight in the thick of it is one number in `sim/fog.ts` (20 to 29 m).
 - Are rewinds too generous? Two to start, five at most.

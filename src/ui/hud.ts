@@ -1,0 +1,201 @@
+import { clamp, clamp01 } from '../sim/math';
+import { FADE_START, type Vehicle } from '../sim/vehicle';
+import type { Entry, Race } from '../sim/race';
+import type { Corner, Track } from '../sim/track';
+import { LOOK_TIME, SITE_NAME } from '../sim/hazards';
+import { label } from '../keys';
+import { formatTime, h, svg } from './dom';
+
+const TACH_SWEEP = 240;
+const polar = (r: number, deg: number) => {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [100 + r * Math.cos(a), 100 + r * Math.sin(a)];
+};
+const arc = (r: number, a0: number, a1: number) => {
+  const [x0, y0] = polar(r, a0), [x1, y1] = polar(r, a1);
+  return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+};
+
+/** Cold blue, happy white, hot red. */
+function heatColor(t: number, cold: number, ideal: number, hot: number) {
+  if (t < ideal) { const k = clamp01((t - cold) / (ideal - cold)); return `color-mix(in oklab, #eef1ea ${k * 100}%, #4a90d9)`; }
+  const k = clamp01((t - ideal) / (hot - ideal));
+  return `color-mix(in oklab, #ff3b22 ${k * 100}%, #eef1ea)`;
+}
+
+export function routePath(track: Track, w: number, h: number, pad = 8) {
+  const xs = track.x, zs = track.z;
+  // Progress runs up the map, so x becomes -y.
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const k = Math.min((h - pad * 2) / (maxX - minX), (w - pad * 2) / (maxZ - minZ));
+  const ox = (w - (maxZ - minZ) * k) / 2;
+  const at = (x: number, z: number): [number, number] => [ox + (z - minZ) * k, h - pad - (x - minX) * k];
+  let d = '';
+  for (let i = 0; i < track.n; i += 3) { const [a, b] = at(xs[i], zs[i]); d += `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`; }
+  return { d, at };
+}
+
+/** Road-sign arrow for the corner ahead. */
+function cornerArrow(c: Corner): string {
+  const m = c.dir < 0 ? 'transform="translate(100 0) scale(-1 1)"' : '';
+  const path = {
+    hairpin: 'M36 78V40a13 13 0 0 1 26 0v16', tight: 'M40 78V50q0-8 8-8h12', medium: 'M42 78V58q0-10 7-17l8-8', fast: 'M46 78V56q0-14 6-24',
+  }[c.kind];
+  const head = { hairpin: 'M50 54h24L62 70z', tight: 'M58 30v24l16-12z', medium: 'M49 27l19-3-4 18z', fast: 'M42 34l13-16 7 20z' }[c.kind];
+  return `<g ${m}><path d="${path}" fill="none" stroke="#14171a" stroke-width="9"/><path d="${head}" fill="#14171a"/></g>`;
+}
+
+export class Hud {
+  readonly el: HTMLElement;
+  private q = new Map<string, HTMLElement | SVGElement>();
+  private map: ReturnType<typeof routePath>;
+  private shownCorner: Corner | null | undefined = null;
+  private redline = 0;
+
+  /** Rewinds left, or null when they don't apply. */
+  rewinds: number | null = null;
+  /** Shown under the clock, e.g. while watching a replay. */
+  tag = '';
+
+  constructor(private race: Race) {
+    const { track } = race;
+    this.map = routePath(track, 150, 230);
+    const wheel = (id: string, x: number, y: number) => `<rect data-id="b${id}" x="${x + (x < 50 ? 11 : -5)}" y="${y + 6}" width="5" height="16" rx="1"/><rect data-id="t${id}" x="${x}" y="${y}" width="11" height="28" rx="3"/>`;
+    this.el = h('div', { class: 'hud' },
+      h('div', { class: 'hud-top' },
+        h('div', { class: 'clock', 'data-id': 'clock' }, '0:00.00'),
+        h('div', { class: 'gap', 'data-id': 'gap' })),
+      h('div', { class: 'sign', 'data-id': 'sign' }, svg('<svg viewBox="0 0 100 100"><rect x="17" y="17" width="66" height="66" rx="7" transform="rotate(45 50 50)" fill="#f5b700" stroke="#14171a" stroke-width="2.5"/><g data-id="arrow"></g></svg>'), h('span', { 'data-id': 'signDist' })),
+      h('div', { class: 'hazard', 'data-id': 'hazard' }, svg('<svg viewBox="0 0 60 54" aria-hidden="true"><path d="M30 4 57 50H3z" fill="#fff" stroke="#e0402c" stroke-width="7" stroke-linejoin="round"/><path d="M30 20v14" stroke="#14171a" stroke-width="5" stroke-linecap="round"/><circle cx="30" cy="42" r="3" fill="#14171a"/></svg>'), h('span', { 'data-id': 'hazardText' })),
+      h('div', { class: 'toast', 'data-id': 'toast', role: 'status' }),
+      h('div', { class: 'task', 'data-id': 'task' }),
+      h('div', { class: 'route' }, svg(`<svg viewBox="0 0 150 230"><path d="${this.map.d}" class="route-bg"/><path d="${this.map.d}" class="route-fg"/><g data-id="sites"></g><g data-id="dots"></g></svg>`)),
+      h('div', { class: 'drift', 'data-id': 'drift' }, h('b', { 'data-id': 'driftPts' }), h('span', { 'data-id': 'driftDeg' })),
+      h('div', { class: 'big', 'data-id': 'big' }),
+      h('div', { class: 'warn', 'data-id': 'warn', role: 'status' }),
+      h('div', { class: 'cluster' },
+        svg(`<svg class="car-state" viewBox="0 0 100 164"><path data-id="dl" d="M29 30v66"/><path data-id="dr" d="M71 30v66"/><path data-id="df" d="M32 18q18-9 36 0"/><path data-id="dk" d="M32 108h36"/><circle data-id="l0" cx="36" cy="27" r="4.5"/><circle data-id="l1" cx="64" cy="27" r="4.5"/>${wheel('0', 8, 22)}${wheel('1', 81, 22)}${wheel('2', 8, 78)}${wheel('3', 81, 78)}<text x="50" y="58" data-id="wear"></text><text x="50" y="72" class="tiny">tread</text><text x="4" y="136" class="temp-label">Tyres</text><text x="97" y="136" class="temp" data-id="tyreT"></text><text x="4" y="155" class="temp-label">Brakes</text><text x="97" y="155" class="temp" data-id="brakeT"></text></svg>`),
+        svg(`<svg class="tach" viewBox="0 0 200 175"><path class="tach-bg" d="${arc(84, -120, 120)}"/><path class="tach-red" data-id="red"/><path class="tach-fg" data-id="tach" d="${arc(84, -120, 120)}" pathLength="100"/><text x="100" y="104" class="gear" data-id="gear"></text><text x="100" y="140" class="speed" data-id="speed"></text><text x="100" y="157" class="unit">km/h</text></svg>`)));
+    this.el.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => this.q.set(e.dataset.id!, e));
+    const dots = this.q.get('dots')!;
+    race.entries.forEach((_, i) => dots.insertAdjacentHTML('afterbegin', `<circle r="${i ? 4.5 : 5.5}" class="dot${i} ${i ? 'other' : ''}"/>`));
+  }
+
+  private text(id: string, v: string) { const e = this.q.get(id)!; if (e.textContent !== v) e.textContent = v; }
+
+  update(focus: number, big: { text: string; tone?: string } | null) {
+    const { race } = this, e = race.entries[focus], v = e.car;
+    this.text('clock', formatTime(Math.max(0, e.finishTime ?? race.time + e.penalty)));
+    this.gap(e);
+
+    const c = race.phase === 'over' || v.wrecked ? undefined : race.track.nextCorner(v.proj.s);
+    if (c !== this.shownCorner) {
+      this.shownCorner = c;
+      if (c) this.q.get('arrow')!.innerHTML = cornerArrow(c);
+    }
+    const dist = c ? Math.max(0, c.start - v.proj.s) : 999;
+    this.q.get('sign')!.classList.toggle('on', dist < 40 + v.speed * 5);
+    this.text('signDist', dist > 4 ? `${Math.round(dist / 10) * 10} m` : c?.kind === 'hairpin' ? 'hairpin' : 'now');
+
+    race.entries.forEach((o, i) => {
+      const [x, y] = this.map.at(o.car.x, o.car.z), d = this.q.get('dots')!.querySelector(`.dot${i}`)!;
+      d.setAttribute('cx', x.toFixed(1)); d.setAttribute('cy', y.toFixed(1));
+    });
+
+    this.roadside(focus);
+    const chain = Math.round(e.driftChain);
+    this.q.get('drift')!.classList.toggle('on', chain > 40);
+    this.text('driftPts', String(chain));
+    this.text('driftDeg', `${Math.round(Math.abs(v.driftAngle) * 57.3)}°${race.watched(v.proj.s) ? ' for the crowd' : ''}`);
+
+    if (this.redline !== v.spec.redline) {
+      this.redline = v.spec.redline;
+      this.q.get('red')!.setAttribute('d', arc(84, -120 + TACH_SWEEP * (this.redline / (this.redline + 800)) * 0.94, 120));
+    }
+    this.q.get('tach')!.style.strokeDasharray = `${clamp((v.rpm / (v.spec.redline + 800)) * 100, 0, 100).toFixed(1)} 200`;
+    this.text('gear', v.gear < 0 ? 'R' : v.gear === 0 ? 'N' : String(v.gear));
+    this.text('speed', String(Math.round(v.speed * 3.6)));
+    v.wheels.forEach((w, i) => {
+      this.q.get(`t${i}`)!.style.fill = heatColor(w.temp, 5, v.tyre.optimalTemp, v.tyre.optimalTemp + 70);
+      this.q.get(`b${i}`)!.style.fill = heatColor(w.brakeTemp, 20, 200, 560);
+    });
+    const tyreT = v.wheels.reduce((a, w) => a + w.temp, 0) / 4, brakeT = Math.max(...v.wheels.map((w) => w.brakeTemp));
+    this.text('tyreT', `${Math.round(tyreT)}°`);
+    this.text('brakeT', `${Math.round(brakeT / 5) * 5}°`);
+    this.q.get('tyreT')!.style.fill = heatColor(tyreT, 5, v.tyre.optimalTemp, v.tyre.optimalTemp + 70);
+    this.q.get('brakeT')!.style.fill = heatColor(brakeT, -200, 200, 560);
+    this.text('warn', race.phase === 'racing' && !v.wrecked && e.finishTime === null ? this.warnings(v).join('  ·  ') : '');
+    this.text('wear', `${Math.round((1 - Math.max(...v.wheels.map((w) => w.wear))) * 100)}%`);
+    const dmg = v.damage;
+    for (const [id, amt] of [['df', dmg.front], ['dk', dmg.rear], ['dl', dmg.left], ['dr', dmg.right]] as const) {
+      this.q.get(id)!.style.stroke = amt < 0.03 ? 'rgb(238 241 234 / .55)' : `color-mix(in oklab, #ff3b22 ${40 + amt * 60}%, #f5b700)`;
+      this.q.get(id)!.style.strokeWidth = String(3 + amt * 6);
+    }
+    for (const k of [0, 1]) {
+      const out = v.lampOutput(k);
+      this.q.get(`l${k}`)!.setAttribute('class', out === 0 ? 'lamp dead' : out < 1 ? 'lamp cracked' : 'lamp');
+    }
+    this.text('big', big?.text ?? '');
+    this.q.get('big')!.setAttribute('class', `big ${big?.tone ?? ''}`);
+  }
+
+  /** Hazards you know about, what you have just been told, and how the job is going. */
+  private roadside(focus: number) {
+    const { race } = this, e = race.entries[focus], s = e.car.proj.s, known = e.ai && !this.tag ? [] : race.road.sites.filter((x) => race.knows(x.id));
+    const at = (x: (typeof known)[number]) => x.kind === 'oncoming' && x.s < s ? Infinity : x.s - s;
+    const next = known.filter((x) => at(x) > -8 && at(x) < 60 + e.car.speed * 4 && !x.bodies.every((b) => b.gone && x.bodies.length)).sort((a, b) => at(a) - at(b))[0];
+    this.q.get('hazard')!.classList.toggle('on', !!next && !e.out && e.finishTime === null);
+    if (next) this.text('hazardText', `${SITE_NAME[next.kind]}${at(next) > 12 ? `, ${Math.round(at(next) / 10) * 10} m` : ''}`);
+    const marks = known.map((x) => { const p = race.track.point(x.s), [a, b] = this.map.at(p.x, p.z); return `<path d="M${a.toFixed(1)} ${(b - 5).toFixed(1)}l5 9h-10z"/>`; }).join('');
+    if (marks !== this.marks) { this.marks = marks; this.q.get('sites')!.innerHTML = marks; }
+
+    const note = race.notices.filter((n) => race.time - n.time < 2.6).at(-1), el = this.q.get('toast')!;
+    this.text('toast', note?.text ?? '');
+    el.setAttribute('class', `toast ${note?.tone ?? ''}`);
+
+    const out: string[] = [];
+    if (this.tag) out.push(this.tag);
+    if (race.config.limit) {
+      const seeing = race.road.sites.some((x) => { const n = race.looked[x.id] ?? 0; return n > 0 && n < LOOK_TIME && x.s > s - 4; });
+      out.push(`${known.length} marked`, `${Math.max(0, Math.ceil(race.config.limit - Math.max(0, race.time)))} s of evening left`, seeing ? 'Something ahead...' : race.clear < 0.35 ? 'Too fast to see much' : '');
+    }
+    const p = race.paper;
+    if (p) {
+      const v = (Math.max(1, s - race.track.startS - p.sector * 100) / Math.max(0.5, race.time - p.since)) * 3.6, want = race.config.target! * 3.6;
+      out.push(`Hold ${Math.round(want)} km/h average`, race.time > 1 ? `This stretch ${Math.round(v)}` : '', `${p.points} points${p.last !== null ? ` (last +${p.last})` : ''}`);
+    }
+    if (this.rewinds !== null) out.push(this.rewinds ? `${this.rewinds} rewind${this.rewinds > 1 ? 's' : ''} (${label('rewind')})` : '');
+    this.text('task', out.filter(Boolean).join('  ·  '));
+  }
+  private marks = '';
+
+  private warnings(v: Vehicle): string[] {
+    const out: string[] = [], { wheels, tyre } = v;
+    if (v.nitrous > 0) out.push(`Nitrous ${v.nitrous.toFixed(1)} s`);
+    if (v.stalled) out.push('Stalled: hold clutch and throttle');
+    if (v.grind > 0) out.push('Clutch in to shift');
+    if (wheels.some((w) => w.aquaplane > 0.35)) out.push('Aquaplaning');
+    if (wheels.some((w) => w.snow > 0.15) && v.speed > 4) out.push('Deep snow');
+    const brake = Math.max(...wheels.map((w) => w.brakeTemp));
+    if (brake > 560) out.push('Brakes cooked'); else if (brake > FADE_START) out.push('Brakes fading');
+    if (Math.max(...wheels.map((w) => w.temp)) > tyre.optimalTemp + 45) out.push('Tyres overheating');
+    return out;
+  }
+
+  private gap(e: Entry) {
+    const { race } = this;
+    const el = this.q.get('gap')!;
+    if (race.entries.length > 2) {
+      const order = race.standings(), pos = order.indexOf(e), ahead = order[pos - 1], behind = order[pos + 1], near = ahead ?? behind;
+      const dist = Math.abs(near.car.proj.s - e.car.proj.s).toFixed(0), me = e.ai ? `${e.name}: ` : '';
+      this.text('gap', `${me}${pos + 1} of ${order.length}${near.out || near.finishTime !== null ? '' : `, ${near.name} ${dist} m ${ahead ? 'ahead' : 'behind'}`}`);
+      el.classList.toggle('behind', pos > 0);
+      return;
+    }
+    if (race.entries.length < 2) { this.text('gap', `${Math.round(race.progress(e) * 100)}% down the road`); return; }
+    const o = race.entries.find((x) => x !== e)!;
+    const lead = e.car.proj.s - o.car.proj.s;
+    this.text('gap', o.out ? `${o.name} is out` : o.finishTime !== null ? `${o.name} finished` : `${lead >= 0 ? 'ahead of' : 'behind'} ${o.name} by ${Math.abs(lead).toFixed(0)} m`);
+    el.classList.toggle('behind', !o.out && lead < 0);
+  }
+}

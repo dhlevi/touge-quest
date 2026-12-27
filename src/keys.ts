@@ -1,0 +1,34 @@
+/** Keyboard bindings, shared by the input reader and every bit of UI that names a key. */
+
+export const ACTIONS = {
+  throttle: ['Throttle', ['ArrowUp', 'KeyW']], brake: ['Brake and reverse', ['ArrowDown', 'KeyS']], left: ['Steer left', ['ArrowLeft', 'KeyA']], right: ['Steer right', ['ArrowRight', 'KeyD']],
+  handbrake: ['Handbrake', ['Space']], shiftUp: ['Shift up', ['KeyE']], shiftDown: ['Shift down', ['KeyQ']], clutch: ['Clutch (hold)', ['ShiftLeft', 'ShiftRight']], nitrous: ['Nitrous', ['KeyF']],
+  rewind: ['Rewind', ['KeyZ']], recover: ['Reset to road', ['KeyR']], line: ['Racing line', ['KeyL']], camera: ['Camera', ['KeyC']], watch: ['Switch car when watching', ['KeyV']],
+  pause: ['Pause', ['Escape', 'KeyP']], mute: ['Mute', ['KeyM']],
+} as const satisfies Record<string, readonly [string, readonly string[]]>;
+export type Action = keyof typeof ACTIONS;
+
+const STORE = 'touge-quest:keys';
+const defaults = () => Object.fromEntries(Object.entries(ACTIONS).map(([a, [, k]]) => [a, [...k]])) as Record<Action, string[]>;
+
+function load(): Record<Action, string[]> {
+  try { return { ...defaults(), ...(JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Record<Action, string[]>>) }; } catch { return defaults(); }
+}
+let bound = load();
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(bound)); } catch { /* storage may be blocked */ } };
+
+export const keysFor = (a: Action) => bound[a];
+export const actionFor = (code: string) => (Object.keys(bound) as Action[]).find((a) => bound[a].includes(code));
+
+/** Bind one key to an action, taking it from whatever had it. */
+export function bind(a: Action, code: string) {
+  for (const k of Object.keys(bound) as Action[]) bound[k] = bound[k].filter((c) => c !== code);
+  bound[a] = [code];
+  save();
+}
+export function resetKeys() { bound = defaults(); save(); }
+
+const NAMES: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', MetaLeft: 'Cmd', MetaRight: 'Right Cmd', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\' };
+export const keyName = (code: string) => NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
+/** First key for an action, for hints. */
+export const label = (a: Action) => (bound[a][0] ? keyName(bound[a][0]) : 'not set');

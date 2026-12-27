@@ -1,0 +1,147 @@
+import { CARS, peakPower } from '../sim/cars';
+import { TYRES, type Season, type TimeOfDay, type TyreId, type Weather } from '../sim/conditions';
+import { passIdentity, RIVALS, type RivalId } from '../sim/names';
+import type { LineMode } from '../sim/guide';
+import type { Gearbox } from '../sim/vehicle';
+import type { Direction, Track } from '../sim/track';
+import { label } from '../keys';
+import { h, svg } from './dom';
+import { openKeys } from './keyPanel';
+import { routePath } from './hud';
+
+export interface Setup {
+  seed: string; length: number; direction: Direction;
+  weather: Weather; time: TimeOfDay; season: Season;
+  carId: string; tyre: TyreId;
+  rival: RivalId | 'none'; rivalCar: string;
+  mode: 'drive' | 'watch';
+  gearbox: Gearbox;
+  driftAssist: 'on' | 'off';
+  racingLine: LineMode;
+  speedFx: 'full' | 'subtle' | 'off';
+}
+export const DEFAULT_SETUP: Setup = {
+  seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn',
+  carId: 'tanuki', tyre: 'street', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', driftAssist: 'on', racingLine: 'off',
+  // Blur and shake can make people ill, so respect the system setting.
+  speedFx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full',
+};
+
+const WORDS = ['akagi', 'momiji', 'tengu', 'kumo', 'inoshishi', 'ramen', 'hotaru', 'arashi', 'yokai', 'mikan', 'suzuki', 'tofu', 'kappa', 'shinrin', 'raiu', 'kogarashi'];
+export const randomSeed = () => `${WORDS[Math.floor(Math.random() * WORDS.length)]}-${Math.floor(Math.random() * 900 + 100)}`;
+
+/** Keyboard controls that matter for the chosen gearbox. */
+function keyList(gearbox: Gearbox): [string, string][] {
+  const steer = (['throttle', 'brake', 'left', 'right'] as const).map(label).join('');
+  return [
+    [steer, 'drive'], [label('handbrake'), 'handbrake'],
+    ...(gearbox === 'auto' ? [] : [[label('shiftUp'), 'shift up'], [label('shiftDown'), 'shift down']] as [string, string][]),
+    ...(gearbox === 'clutch' ? [[label('clutch'), 'clutch (hold)']] as [string, string][] : []),
+    [label('nitrous'), 'nitrous, if fitted'], [label('rewind'), 'rewind'], [label('camera'), 'camera'], [label('line'), 'racing line'], [label('recover'), 'reset to road'],
+  ];
+}
+
+function choice<K extends keyof Setup>(s: Setup, set: (p: Partial<Setup>) => void, key: K, label: string, options: [Setup[K], string][]) {
+  return h('fieldset', { class: 'choice' }, h('legend', {}, label), h('div', {}, ...options.map(([v, name]) =>
+    h('button', { type: 'button', 'aria-pressed': s[key] === v, 'data-key': `${key}-${v}`, onclick: () => set({ [key]: v }) }, name))));
+}
+function drivingChoices(s: Setup, set: (p: Partial<Setup>) => void) {
+  return [
+    choice(s, set, 'gearbox', 'Gearbox', [['auto', 'Auto'], ['manual', 'Manual (no clutch)'], ['clutch', 'Manual (clutch)']]),
+    choice(s, set, 'driftAssist', 'Drift assist', [['on', 'On'], ['off', 'Off']]),
+    choice(s, set, 'racingLine', 'Racing line', [['on', 'Full'], ['corners', 'Corners only'], ['off', 'Off']]),
+    choice(s, set, 'speedFx', 'Speed effects', [['full', 'Full'], ['subtle', 'Subtle'], ['off', 'Off']]),
+  ];
+}
+const keyHelp = (g: Gearbox): HTMLElement => {
+  const el = h('ul', { class: 'keys' }, ...keyList(g).map(([k, what]) => h('li', {}, h('kbd', {}, k), ` ${what}`)),
+    h('li', {}, h('button', { type: 'button', class: 'link', 'data-key': 'keys', onclick: () => openKeys(() => el.replaceWith(keyHelp(g))) }, 'Change keys')));
+  return el;
+};
+
+/** The settings that apply to any driving, for screens other than the quick race. */
+export function drivingOptions(s: Setup, changed: () => void): HTMLElement {
+  const el = h('div', { class: 'options' });
+  const draw = () => el.replaceChildren(h('div', { class: 'row' }, ...drivingChoices(s, (p) => { Object.assign(s, p); changed(); draw(); })), keyHelp(s.gearbox));
+  draw();
+  return el;
+}
+
+export class Menu {
+  readonly el: HTMLElement;
+  private map = h('div', { class: 'pass-map' });
+
+  constructor(private s: Setup, private onChange: (s: Setup) => void, private onStart: () => void, private onBack: () => void) {
+    this.el = h('main', { class: 'menu' });
+    this.build();
+  }
+
+  private set(patch: Partial<Setup>) {
+    // Sensible defaults: nobody drives a blizzard in summer.
+    const cold = (t: TyreId) => t === 'winter' || t === 'ice';
+    if (patch.weather === 'snow' || patch.weather === 'ice') patch = { season: 'winter', tyre: patch.weather === 'ice' ? 'ice' : 'winter', ...patch };
+    else if (patch.weather && cold(this.s.tyre)) patch = { tyre: 'street', ...patch };
+    if (patch.season && patch.season !== 'winter' && (this.s.weather === 'snow' || this.s.weather === 'ice')) patch = { weather: 'dry', tyre: 'street', ...patch };
+    Object.assign(this.s, patch);
+    const focus = (document.activeElement as HTMLElement | null)?.dataset.key;
+    const scroll = this.el.querySelector('.menu-scroll')?.scrollTop ?? 0;
+    this.build();
+    this.el.querySelector('.menu-scroll')!.scrollTop = scroll;
+    if (focus) this.el.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus();
+    this.onChange(this.s);
+  }
+
+  /** Redraw after the setup was changed from outside, e.g. by a hotkey. */
+  refresh() { this.build(); }
+
+  showTrack(t: Track) {
+    const { d } = routePath(t, 132, 200);
+    const hairpins = t.corners.filter((c) => c.kind === 'hairpin').length;
+    const drop = Math.abs(t.y[0] - t.y[t.n - 1]);
+    this.map.replaceChildren(
+      svg(`<svg viewBox="0 0 132 200" role="img" aria-label="Map of the pass"><path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/></svg>`),
+      h('dl', {}, h('dt', {}, 'Corners'), h('dd', {}, String(t.corners.length)), h('dt', {}, 'Hairpins'), h('dd', {}, String(hairpins)), h('dt', {}, t.direction === 'downhill' ? 'Drop' : 'Climb'), h('dd', {}, `${drop.toFixed(0)} m`)));
+  }
+
+  private choice<K extends keyof Setup>(key: K, label: string, options: [Setup[K], string][]) {
+    return choice(this.s, (p) => this.set(p), key, label, options);
+  }
+
+  private build() {
+    const s = this.s, id = passIdentity(s.seed);
+    const seed = h('input', { value: s.seed, id: 'seed', spellcheck: 'false', autocomplete: 'off', maxlength: 24, 'data-key': 'seed', onchange: (e: Event) => this.set({ seed: (e.target as HTMLInputElement).value.trim() || randomSeed() }) });
+    const car = CARS.find((c) => c.id === s.carId)!;
+    const rivalOn = s.rival !== 'none';
+    this.el.replaceChildren(
+      h('div', { class: 'menu-scroll' },
+        h('header', {}, h('h1', {}, h('span', { class: 'kanji', lang: 'ja' }, '峠'), 'Touge Quest')),
+        h('section', { class: 'pass' },
+          h('div', { class: 'pass-head' },
+            svg(`<svg class="shield" viewBox="0 0 100 90" aria-hidden="true"><path d="M26 4h48q5 0 7.500 4l16 32q2.500 5 0 10l-16 32q-2.500 4-7.500 4H26q-5 0-7.500-4l-16-32q-2.500-5 0-10l16-32Q21 4 26 4z" fill="#1c4fa1" stroke="#fff" stroke-width="4"/><text x="50" y="30" lang="ja">県道</text><text x="50" y="66" class="num">${id.route}</text></svg>`),
+            h('div', {}, h('h2', {}, `${id.name} Pass`), h('div', { class: 'seed' }, h('label', { for: 'seed' }, 'Seed'), seed, h('button', { type: 'button', 'data-key': 'reroll', onclick: () => this.set({ seed: randomSeed() }) }, 'New road')))),
+          h('div', { class: 'pass-body' }, this.map, h('div', { class: 'stack' },
+            this.choice('direction', 'Direction', [['downhill', 'Downhill'], ['uphill', 'Uphill']]),
+            this.choice('length', 'Distance', [[1300, 'Short'], [2200, 'Medium'], [3800, 'Long']]),
+            this.choice('time', 'Time', [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']]),
+            this.choice('weather', 'Weather', [['dry', 'Dry'], ['rain', 'Rain'], ['snow', 'Snow'], ['ice', 'Black ice']]),
+            this.choice('season', 'Season', [['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']])))),
+        h('section', {},
+          h('h2', {}, 'Car'),
+          h('div', { class: 'cars', role: 'group', 'aria-label': 'Car' }, ...CARS.map((c) => h('button', { type: 'button', class: 'car', 'data-key': `car-${c.id}`, 'aria-pressed': c.id === s.carId, style: `--paint:#${c.color.toString(16).padStart(6, '0')}`, onclick: () => this.set({ carId: c.id }) },
+            h('b', {}, c.name), h('span', {}, `${c.engine === 'mid' ? 'Mid-engine' : 'Front-engine'} ${c.drivetrain}`), h('span', {}, `${peakPower(c)} PS, ${c.mass} kg`)))),
+          h('p', { class: 'blurb' }, car.blurb),
+          h('div', { class: 'row' },
+            this.choice('tyre', 'Tyres', (Object.keys(TYRES) as TyreId[]).map((t) => [t, TYRES[t].name])),
+            ...drivingChoices(s, (p) => this.set(p)))),
+        h('section', {},
+          h('h2', {}, 'Rival'),
+          this.choice('rival', 'Who shows up', [['none', 'Nobody'], ['rookie', RIVALS.rookie.name], ['regular', RIVALS.regular.name], ['ace', RIVALS.ace.name]]),
+          rivalOn && h('p', { class: 'blurb' }, RIVALS[s.rival as RivalId].note + (RIVALS[s.rival as RivalId].note.endsWith('.') ? '' : '.')),
+          rivalOn && this.choice('rivalCar', 'Their car', CARS.map((c) => [c.id, c.name.split(' ')[0]])),
+          this.choice('mode', 'You are', [['drive', 'Driving'], ['watch', 'Watching']]))),
+      h('footer', {},
+        h('button', { class: 'go', type: 'button', 'data-key': 'go', onclick: this.onStart }, s.mode === 'watch' ? 'Watch the race' : rivalOn ? `Race ${RIVALS[s.rival as RivalId].name}` : 'Drive it alone'),
+        h('button', { class: 'back', type: 'button', 'data-key': 'back', onclick: this.onBack }, 'Back to title'),
+        s.mode === 'drive' && keyHelp(s.gearbox)));
+  }
+}

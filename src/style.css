@@ -190,8 +190,10 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 .runners button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--sign); }
 .runners strong { text-align: right; font-size: 20px; font-variant-numeric: tabular-nums; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.practice { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 5px 9px; align-items: center; width: 100%; }
+.practice { display: grid; grid-template-columns: 1fr auto auto; gap: 5px 9px; align-items: center; width: 100%; }
 .practice small { color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; }
+.practice button { white-space: nowrap; }
+.practice button small { margin-left: 8px; }
 .advice { padding: 7px 13px; border-radius: 5px; background: rgb(245 183 0 / .16); }
 .refused { padding: 7px 13px; border-radius: 5px; background: rgb(255 90 66 / .22); }
 .line { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
@@ -224,7 +226,7 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 .finishers li { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; }
 .finishers .me { color: var(--sign); font-weight: 700; }
 .overlay .actions { margin-top: 18px; }
-@media (max-width: 620px) { .who li, .roster li { grid-template-columns: 1fr 80px; } .who li span, .roster small { grid-column: 1 / -1; grid-row: 2; } .passes { grid-template-columns: repeat(2, 1fr); } .practice { grid-template-columns: 1fr auto auto; } .practice span { grid-column: 1 / -1; } .rows > div { grid-template-columns: 1fr auto; } }
+@media (max-width: 620px) { .who li, .roster li { grid-template-columns: 1fr 80px; } .who li span, .roster small { grid-column: 1 / -1; grid-row: 2; } .passes { grid-template-columns: repeat(2, 1fr); } .practice { grid-template-columns: 1fr 1fr; } .practice span { grid-column: 1 / -1; } .rows > div { grid-template-columns: 1fr auto; } }
 
 /* Road, rewinds, replays, keys */
 .hazard { position: absolute; top: 146px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 700; background: rgb(20 23 26 / .62); border-radius: 6px; padding: 5px 14px 5px 8px; opacity: 0; transition: opacity .15s; }

@@ -1,12 +1,14 @@
+import { countryOf, type CountryId } from './country';
 import type { DriverProfile } from './driver';
 import { Rng } from './rng';
 
 const HEAD = ['Kuro', 'Aka', 'Shira', 'Kitsune', 'Oni', 'Taka', 'Kiri', 'Hebi', 'Yuki', 'Kaze', 'Tsuki', 'Ishi', 'Sugi', 'Karasu', 'Nagi', 'Fuka'];
 const TAIL = ['tani', 'zaka', 'mine', 'mori', 'sawa', 'ne', 'taki', 'iwa', 'hara', 'kawa', 'dake', 'yama'];
 
-/** Every seed gets a pass name and a prefectural route number. */
-export function passIdentity(seed: string): { name: string; route: number } {
-  const r = new Rng(seed + ':name');
+/** Every seed gets a pass name and a route number. */
+export function passIdentity(seed: string, country?: CountryId): { name: string; route: number } {
+  const r = new Rng(seed + ':name'), c = countryOf(country);
+  if (c.words.length) return { name: c.pass(r.pick(c.words)), route: r.int(11, 399) };
   return { name: r.pick(HEAD) + r.pick(TAIL), route: r.int(11, 399) };
 }
 

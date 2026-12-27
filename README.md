@@ -38,9 +38,13 @@ road tonight: slow enough to see, quick enough to finish. The game saves by itse
 How you drive becomes who you are. Clean drivers get invitations, drifters draw crowds, and people you hit remember it.
 Region > How you drive shows what you are known for, and the list of regulars shows who has a problem with you.
 
+Pick one of fifteen countries to start in. It decides the side of the road, the seasons, the landscape and signs, how much
+of the road is gravel, and what is likely to be standing on it. Deserts have no winter, but they have dust and sand.
+Moving to a new region takes you into the next season.
+
 Any race you drove can be watched again from its results screen.
 
-Quick race on the title screen has any car, road and weather with nothing at risk.
+Quick race on the title screen has any car, country, road and weather with nothing at risk, and a Hazards setting.
 
 ## Gearboxes
 
@@ -60,6 +64,10 @@ Quick race on the title screen has any car, road and weather with nothing at ris
   steering. Worn tyres and semi-slicks float sooner.
 - **Snow** lies in drifts and in banks at the road's edge, and keeps falling. Deep snow slows you down. Cars press
   tracks into it, so following someone is easier than leading.
+- **Gravel** is a third down on grip with road tyres. Gravel tyres get most of it back and are only fair on tarmac. It
+  slides early and gently, throws up dust behind you, and has more bumps and fewer barriers. Loose stretches are brown on the map.
+- **Crests and dips** have a warning sign and a row of white teeth on tarmac. The car goes light over a crest: brake before it.
+- **Potholes** kick the wheel, and cost a little damage and tread each time.
 - **Fog** lies at a height: in the valley, half way up, or on the top. You drive into it and out again. Deep in it you see
   20 to 30 m, so go by the corner signs and the map, where it shows as a pale smudge. Other drivers slow down too.
 

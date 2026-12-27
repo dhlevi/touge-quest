@@ -90,7 +90,7 @@ export function repairCost(car: OwnedCar): number {
 }
 export const repairDays = (car: OwnedCar) => Math.max(1, Math.ceil(damageOf(car) / 0.34));
 
-export const TYRE_SHARE: Record<TyreId, number> = { street: 0.02, semislick: 0.045, winter: 0.03, ice: 0.035 };
+export const TYRE_SHARE: Record<TyreId, number> = { street: 0.02, semislick: 0.045, gravel: 0.03, winter: 0.03, ice: 0.035 };
 export const tyreCost = (carId: string, t: TyreId) => round(90 + carById(carId).price * TYRE_SHARE[t] + (t === 'semislick' ? 120 : 0));
 
 /** What a buyer would give for it today. */

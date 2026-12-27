@@ -119,7 +119,7 @@ describe('standing water', () => {
     for (let i = 0; i < 40; i++) v.step(DT, { ...neutral(), steer: 0.6 });
     return { mu: v.wheels[0].mu, aqua: v.wheels[0].aquaplane, speed: v.u };
   };
-  it('aquaplanes only when it is both deep and fast', () => {
+  it('hydroplanes only when it is both deep and fast', () => {
     expect(through(1, 11).aqua).toBe(0);
     expect(through(0, 28).aqua).toBe(0);
     expect(through(1, 28).aqua).toBeGreaterThan(0.8);

@@ -2,7 +2,8 @@ import { carById, type CarSpec } from '../sim/cars';
 import type { LineMode } from '../sim/guide';
 import { RoadSurface, TYRES, type TyreId } from '../sim/conditions';
 import { estimateTime, RacingLine } from '../sim/driver';
-import { rollSites, SITE_NAME, type SiteConfig } from '../sim/hazards';
+import { countryOf, speedText, type CountryId } from '../sim/country';
+import { rollSites, siteName, type SiteConfig } from '../sim/hazards';
 import type { EntryConfig, Race, RaceConfig, Tally } from '../sim/race';
 import { Rng } from '../sim/rng';
 import { Track } from '../sim/track';
@@ -10,7 +11,7 @@ import type { Damage } from '../sim/vehicle';
 import * as B from './balance';
 import { damageOf, dealerStock, needsRepair, newCar, repairCost, repairDays, specOf, stockLot, tyreCost, upgradeById, upgradeCost, valueOf, type Listing, type OwnedCar, type UpgradeId } from './garage';
 import { combine, injuryFrom, type Injury } from './injury';
-import { allows, conditionsOn, makeRegion, SENSIBLE_TYRES, shuffle, type Racer, type Region, type Rule, type Venue } from './world';
+import { allows, conditionsOn, makeRegion, nextSeason, quarterOn, sensibleTyre, shuffle, type Racer, type Region, type Rule, type Venue } from './world';
 
 /** A race you could enter tonight. */
 export interface Offer extends Venue {
@@ -113,13 +114,16 @@ export class Career {
   constructor(public s: State) {
     // Saves from before these existed.
     s.known ??= {}; s.rewinds ??= B.START_REWINDS; s.drift ??= 0; s.spot ??= null; s.style ??= { clean: 0, dirty: 0, drift: 0, fast: 0 };
+    // The second pro used to have a car nobody could match by then.
+    const { pro } = s.region;
+    if (s.region.index === 1 && pro.carId === 'raijin') { pro.carId = 'yamaneko'; pro.upgrades = { suspension: 1 }; }
   }
 
-  static start(run: string, starter: number): Career {
+  static start(run: string, starter: number, country: CountryId = 'japan'): Career {
     const { carId, extra } = STARTERS[starter];
     const c = new Career({
       version: 1, run, day: 1, money: B.START_MONEY + extra, rep: 0, slots: 1, cars: [newCar(1, carId)], active: 1, nextUid: 2,
-      injury: null, region: makeRegion(run, 0), proBeaten: false, proAgain: 0, lot: [], lotUntil: 0, records: {}, known: {}, rewinds: B.START_REWINDS, drift: 0, spot: null, style: { clean: 0, dirty: 0, drift: 0, fast: 0 },
+      injury: null, region: makeRegion(run, 0, country), proBeaten: false, proAgain: 0, lot: [], lotUntil: 0, records: {}, known: {}, rewinds: B.START_REWINDS, drift: 0, spot: null, style: { clean: 0, dirty: 0, drift: 0, fast: 0 },
       stats: { races: 0, wins: 0, wrecks: 0, best: 0, bets: 0 }, diary: [], pending: null, over: null,
     });
     c.restock();
@@ -130,6 +134,7 @@ export class Career {
   // --- Looking things up -----------------------------------------------------------
 
   get car(): OwnedCar | undefined { return this.s.cars.find((c) => c.uid === this.s.active); }
+  get country() { return countryOf(this.s.region.country); }
   get r() { return this.s.region.index; }
   get repNeeded() { return B.REP_FOR_PRO(this.r); }
   racer(id: string): Racer { return id === this.s.region.pro.id ? this.s.region.pro : this.s.region.racers.find((x) => x.id === id)!; }
@@ -192,7 +197,7 @@ export class Career {
   /** What is on a pass tonight. The same for everyone who drives it. */
   sites(v: Venue): SiteConfig[] {
     const p = this.s.region.passes[v.pass];
-    return rollSites(new Rng(`${this.s.run}:road:${this.s.day}:${v.pass}:${v.direction}`), p.length, B.ROAD_BUSY(this.r) * (v.time === 'night' ? 0.85 : 1.1));
+    return rollSites(new Rng(`${this.s.run}:road:${this.s.day}:${v.pass}:${v.direction}`), p.length, B.ROAD_BUSY(this.r) * (v.time === 'night' ? 0.85 : 1.1), { country: this.country, road: p.road ?? 'tarmac' });
   }
   /** Sites a spotter run has turned up for this road tonight. Null if you have not been to look. */
   spotted(v: Venue): number[] | null {
@@ -209,7 +214,7 @@ export class Career {
     if (!rng.chance(0.6)) return null;
     const venue: Venue = { pass: rng.int(0, 4), direction: rng.chance(0.6) ? 'downhill' : 'uphill', time: rng.pick(['day', 'dusk'] as const) };
     const line = this.line(venue), surface = this.surface(venue), { length } = s.region.passes[venue.pass];
-    const t = estimateTime(line, surface, TYRES[SENSIBLE_TYRES[surface.conditions.weather]], carById('hotaru'), { name: '', skill: 0.2, aggression: 0 });
+    const t = estimateTime(line, surface, TYRES[this.localTyre(venue)], carById('hotaru'), { name: '', skill: 0.2, aggression: 0 });
     const kmh = Math.round(((length / t) * 3.6 * 0.94) / 5) * 5, R = B.STAKE(this.r);
     return { ...venue, target: kmh / 3.6, pay: B.MEDALS.map((m) => Math.round((R * m.pay) / 10) * 10), rep: B.MEDALS.map((m) => Math.max(1, Math.round(B.REP_WIN(this.r) * 0.8 * m.rep))) };
   }
@@ -317,7 +322,7 @@ export class Career {
    * to 200 simulated races: a narrow road makes the front row worth a lot, and pace less than you'd think.
    */
   chances(venue: Venue, racers: Racer[], skillOf: (r: Racer) => number, grid?: number[]): number[] {
-    const line = this.line(venue), surface = this.surface(venue), tyre = TYRES[SENSIBLE_TYRES[surface.conditions.weather]];
+    const line = this.line(venue), surface = this.surface(venue), tyre = TYRES[this.localTyre(venue)];
     const t = racers.map((x) => estimateTime(line, surface, tyre, specOf(x), { name: x.name, skill: skillOf(x), aggression: x.aggression }));
     const best = Math.min(...t);
     const w = t.map((x, i) => Math.exp(-(x - best) / (0.04 * best) - 0.6 * (grid?.[i] ?? 0)));
@@ -357,8 +362,7 @@ export class Career {
 
   configFor(a: Activity): RaceConfig {
     const venue = venueOf(a);
-    const pass = this.s.region.passes[venue.pass], conditions = conditionsOn(this.s.run, this.s.day, venue.time);
-    const local = SENSIBLE_TYRES[conditions.weather];
+    const pass = this.s.region.passes[venue.pass], conditions = this.conditions(venue.time), local = this.localTyre(venue);
     // Only a race against you brings any of this out.
     const personal = a.kind === 'race', polite = personal && a.offer.kind === 'invite';
     const driver = (r: Racer): EntryConfig => ({ carId: r.carId, spec: specOf(r), tyre: local, driver: {
@@ -373,7 +377,7 @@ export class Career {
     if (a.kind === 'watch') entries.push(...a.match.racers.map((id) => driver(this.racer(id))));
     const grid = this.grid(entries.length, a.kind !== 'watch');
     entries.forEach((e, i) => { e.slot = grid[i]; });
-    const base: RaceConfig = { seed: pass.seed, length: pass.length, direction: venue.direction, conditions, entries, sites: this.sites(venue) };
+    const base: RaceConfig = { seed: pass.seed, length: pass.length, direction: venue.direction, road: pass.road ?? 'tarmac', conditions, entries, sites: this.sites(venue) };
     if (a.kind === 'spotter') base.limit = Math.round(pass.length / 10.5 + 12);
     else if (a.kind === 'safety') {
       base.target = a.run.target;
@@ -495,8 +499,8 @@ export class Career {
     if (t.bumps >= 3) { s.style.dirty++; give(-bonus, 'Dirty driving'); }
     if (drift / (length / 1000) > B.SIDEWAYS) { s.style.drift++; give(bonus, 'Sideways show'); }
     const c = this.car!, par = estimateTime(this.line(o), this.surface(o), TYRES[c.fitted], specOf(c), { name: '', skill: 0.8, aggression: 0.3 });
-    if (out.times[0]! < par) { s.style.fast++; give(bonus, `Quick for that car, ${((length / out.times[0]!) * 3.6).toFixed(0)} km/h average`); }
-    if (topSpeed > 40) give(1, `Hit ${Math.round(topSpeed * 3.6)} km/h`);
+    if (out.times[0]! < par) { s.style.fast++; give(bonus, `Quick for that car, ${speedText(this.country, length / out.times[0]!)} average`); }
+    if (topSpeed > 40) give(1, `Hit ${speedText(this.country, topSpeed)}`);
     const now = this.fame()?.name;
     if (now && now !== before) { rep.notes.push(`People have started calling you ${{ Gentleman: 'a Gentleman', Menace: 'a Menace', Drifter: 'a Drifter', Rocket: 'a Rocket' }[now]}.`); this.note(`Known as ${now} around ${s.region.name}.`); }
   }
@@ -508,7 +512,7 @@ export class Career {
     const bill = (n: number, each: number, what: string) => { if (n) { const c = Math.min(s.money, n * each); s.money -= c; rep.lines.push([what, cash(-c)]); } };
     bill(t.tickets, B.FINE(this.r), t.tickets > 1 ? 'Speeding fines' : 'Speeding fine');
     bill(t.smashes, B.BUMPER(this.r), 'Damage you caused');
-    if (t.scares) { const n = t.scares * 3; s.rep = Math.max(0, s.rep - n); rep.lines.push(['Someone had to jump clear', `-${n} reputation`]); }
+    if (t.scares) { const n = t.scares * 3; s.rep = Math.max(0, s.rep - n); rep.lines.push(['Too close to people or animals', `-${n} reputation`]); }
   }
 
   /** Drift points: the crowd tips, and enough of them earn a rewind. */
@@ -532,7 +536,7 @@ export class Career {
     rep.title = out.player!.wrecked ? 'The spotter run went badly' : out.late ? 'You ran out of evening' : 'Road checked';
     rep.tone = out.player!.wrecked ? 'bad' : found.length ? 'good' : 'flat';
     const names = all.filter((x) => found.includes(x.id)).sort((a, b) => a.at - b.at);
-    for (const x of names) rep.lines.push([SITE_NAME[x.kind], x.kind === 'traffic' || x.kind === 'oncoming' ? 'about tonight' : `${Math.round(x.at * 100)}% of the way`]);
+    for (const x of names) rep.lines.push([siteName(x.kind, this.country), x.kind === 'traffic' || x.kind === 'oncoming' ? 'about tonight' : `${Math.round(x.at * 100)}% of the way`]);
     if (!names.length) rep.notes.push('You saw nothing worth marking.');
     rep.notes.push(out.late ? 'You never saw the last stretch.' : 'Marked for tonight. If you went quickly, there may be more you missed.');
   }
@@ -625,10 +629,10 @@ export class Career {
     this.nextDay();
   }
 
-  private nextDay() {
+  private nextDay(free = false) {
     const { s } = this;
     s.day++;
-    s.money = Math.max(0, s.money - B.LIVING(this.r));
+    if (!free) s.money = Math.max(0, s.money - B.LIVING(this.r));
     if (s.injury && --s.injury.days <= 0) { s.injury = null; }
     for (const c of s.cars) if (c.job && --c.job.days <= 0) {
       const { done, label } = c.job;
@@ -637,7 +641,7 @@ export class Career {
       this.note(`${label} finished on the ${specOf(c).name}.`);
     }
     if (s.day >= s.lotUntil) this.restock();
-    this.checkOver();
+    if (!free) this.checkOver();
   }
   private restock() {
     const { s } = this;
@@ -699,7 +703,9 @@ export class Career {
     const { s } = this;
     if (!s.proBeaten || s.over) throw new Error('Not yet');
     const enemy = s.region.racers.filter((x) => this.grudge(x) >= 2).sort((a, b) => this.grudge(b) - this.grudge(a))[0], g = enemy ? this.grudge(enemy) : 0;
-    s.region = makeRegion(s.run, this.r + 1);
+    // Packing up, driving there, finding a garage: the season turns while you are at it.
+    for (const until = nextSeason(s.day); s.day < until;) this.nextDay(true);
+    s.region = makeRegion(s.run, this.r + 1, s.region.country);
     if (enemy) {
       // They have been practising, and they have bought something quicker.
       const like = s.region.racers[s.region.racers.length - 3];
@@ -707,7 +713,10 @@ export class Career {
       this.note(`${enemy.name} has followed you here.`);
     }
     s.proBeaten = false; s.proAgain = 0;
-    this.note(`Moved to ${s.region.name}.`);
+    const backing = B.SPONSOR(this.r);
+    s.money += backing;
+    this.note(`${s.region.pro.name} is the one to beat here. A sponsor put up $${backing.toLocaleString('en')}.`);
+    this.note(`Moved to ${s.region.name}, in time for ${quarterOn(s.day, s.region.country).name}.`);
     this.restock();
   }
 
@@ -717,10 +726,13 @@ export class Career {
   line(v: Venue): RacingLine {
     const p = this.s.region.passes[v.pass], key = `${p.seed}${v.direction}`;
     let l = this.lines.get(key);
-    if (!l) this.lines.set(key, (l = new RacingLine(new Track({ seed: p.seed, length: p.length, direction: v.direction }))));
+    if (!l) this.lines.set(key, (l = new RacingLine(new Track({ seed: p.seed, length: p.length, direction: v.direction, road: p.road ?? 'tarmac' }))));
     return l;
   }
-  private surface(v: Venue) { return new RoadSurface(conditionsOn(this.s.run, this.s.day, v.time), this.s.region.passes[v.pass].seed); }
+  private surface(v: Venue) { return new RoadSurface(this.conditions(v.time), this.s.region.passes[v.pass].seed, this.line(v).track); }
+  conditions(time: Venue['time'], day = this.s.day) { return conditionsOn(this.s.run, day, time, this.s.region.country); }
+  /** What everyone else will be on for a pass tonight. */
+  localTyre(v: Pick<Venue, 'pass'>): TyreId { return sensibleTyre(this.conditions('night').weather, this.s.region.passes[v.pass].road); }
 }
 
 export const venueOf = (a: Activity): Venue => (a.kind === 'race' ? a.offer : a.kind === 'watch' ? a.match : a.kind === 'safety' ? a.run : a.venue);

@@ -53,10 +53,12 @@ export interface Wheel {
   wear: number;
   brakeTemp: number;
   mu: number;
-  /** What the tyre is in: standing water 0..1, snow depth in metres, and how far it is aquaplaning 0..1. */
+  /** What the tyre is in: standing water 0..1, snow depth in metres, and how far it is hydroplaning 0..1. */
   water: number;
   snow: number;
   aquaplane: number;
+  /** How far it has dropped into a pothole, 0..1. */
+  hole: number;
 }
 
 export interface Impact {
@@ -65,7 +67,7 @@ export interface Impact {
   speed: number;
   /** Direction of the hit in the body frame, for denting. */
   bx: number; by: number;
-  kind: 'wall' | 'rail' | 'car' | 'ground' | 'break';
+  kind: 'wall' | 'rail' | 'car' | 'ground' | 'break' | 'hole';
 }
 
 export interface Damage { front: number; rear: number; left: number; right: number }
@@ -142,7 +144,7 @@ export class Vehicle {
     const temp = lerp(surface.ambient, this.tyre.optimalTemp, 0.45);
     const wheel = (px: number, py: number): Wheel => ({
       px, py, omega: 0, spin: 0, load: 0, slip: 0, slipSpeed: 0, fx: 0, fy: 0,
-      temp, wear: 0, brakeTemp: surface.ambient + 40, mu: 1, water: 0, snow: 0, aquaplane: 0,
+      temp, wear: 0, brakeTemp: surface.ambient + 40, mu: 1, water: 0, snow: 0, aquaplane: 0, hole: 0,
     });
     this.wheels = [wheel(a, -t), wheel(a, t), wheel(-b, -t), wheel(-b, t)];
     this.alignPull = 0;
@@ -314,7 +316,8 @@ export class Vehicle {
     const speed2 = u * u + v * v;
     const i = proj.i, n = track.n;
     const crest = (track.grade[Math.min(i + 3, n - 1)] - track.grade[Math.max(i - 3, 0)]) / (6 * DS);
-    const heave = clamp(1 + (speed2 * crest) / G, 0.55, 1.5);
+    // Over a sharp crest there is next to nothing on the tyres.
+    const heave = clamp(1 + (speed2 * crest) / G, 0.3, 1.6);
     const weight = spec.mass * G * heave + spec.downforce * speed2;
     const rollK = (spec.mass * G * spec.cgHeight) / ((spec.rollPerG * Math.PI) / 180);
     const rollI = spec.mass * 0.32, pitchI = spec.mass * 1.1;
@@ -387,6 +390,9 @@ export class Vehicle {
 
       const wd = proj.d + w.px * sr + w.py * cr, ws = proj.s + w.px * cr - w.py * sr;
       w.water = surface.water(ws, wd);
+      const loose = surface.loose(ws), hole = surface.holes.length ? surface.hole(ws, wd) : 0;
+      if (hole > 0.3 && w.hole <= 0.3 && Math.abs(wx) > 6) this.pothole(k, Math.abs(wx));
+      w.hole = hole;
       w.snow = surface.snowDepth(ws, wd, proj.halfWidth);
       const lift = surface.aquaplaneSpeed(this.tyre, w.water, w.wear);
       w.aquaplane = smoothstep(lift, lift + 9, Math.abs(wx));
@@ -431,7 +437,7 @@ export class Vehicle {
       const offRoad = Math.abs(wd) > proj.halfWidth + 0.2;
       // Ploughing through snow or water costs speed, and drags the car toward the deeper side.
       const plough = (45 * w.snow + 1.5 * w.water) * wx * Math.abs(wx);
-      const drag = w.load * ((offRoad ? 0.07 : 0.013) + 0.36 * w.snow) * clamp(wx, -1, 1) + clamp(plough, -0.35 * w.load, 0.35 * w.load);
+      const drag = w.load * ((offRoad ? 0.07 : 0.013 + 0.017 * loose) + 0.36 * w.snow + 0.3 * hole) * clamp(wx, -1, 1) + clamp(plough, -0.35 * w.load, 0.35 * w.load);
       if (w.snow > 0) surface.pack(ws, wd, dt * Math.abs(wx) * 0.45);
       const bx = (fx - drag) * cs - fy * ss, by = (fx - drag) * ss + fy * cs;
       sumX += bx; sumY += by; sumM += w.px * by - w.py * bx;
@@ -468,6 +474,15 @@ export class Vehicle {
     this.roll += this.rollRate * dt;
     this.pitchRate += (dt * (sumX * spec.cgHeight - pitchK * this.pitch - pitchC * this.pitchRate)) / pitchI;
     this.pitch += this.pitchRate * dt;
+  }
+
+  /** A wheel drops in and slams out again. */
+  private pothole(k: number, v: number) {
+    const hit = smoothstep(6, 30, v), { spec, damage } = this, front = k < 2, right = k % 2 === 1;
+    damage[front ? 'front' : 'rear'] = clamp01(damage[front ? 'front' : 'rear'] + 0.022 * hit);
+    this.yawRate += (right ? 1 : -1) * (front ? 0.14 : 0.07) * hit;
+    this.wheels[k].wear = clamp01(this.wheels[k].wear + 0.012 * hit);
+    this.impacts.push({ x: this.x, y: this.y + 0.2, z: this.z, speed: 0.6 + 1.3 * hit, bx: (front ? 1 : -1) * spec.wheelbase / 2, by: (right ? 1 : -1) * spec.track / 2, kind: 'hole' });
   }
 
   private heat(dt: number) {

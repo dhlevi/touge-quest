@@ -1,3 +1,4 @@
+import { speedText } from '../sim/country';
 import type { Entry, Race } from '../sim/race';
 import { RECOVERY_PENALTY } from '../sim/race';
 import { formatTime, h } from './dom';
@@ -25,7 +26,7 @@ export function results(race: Race, player: Entry | null, again: () => void, gar
     h('h3', {}, e.name, h('small', {}, e.car.spec.name)),
     h('dl', {},
       ...row('Time', e.finishTime !== null ? formatTime(e.finishTime) : `Out after ${Math.round(race.progress(e) * 100)}%`),
-      ...row('Top speed', `${Math.round(e.topSpeed * 3.6)} km/h`),
+      ...row('Top speed', speedText(race.country, e.topSpeed)),
       ...row('Drift points', Math.round(e.driftScore).toLocaleString('en')),
       ...(e.penalty ? row('Resets', `${e.penalty / RECOVERY_PENALTY} (+${e.penalty} s)`) : []),
       ...(e.car.tumble ? row('Barrel rolls', String(e.car.tumble.rolls)) : []),

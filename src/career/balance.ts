@@ -9,7 +9,9 @@ export const STAKE = by([300, 1000, 2400, 4800, 8000]);
 /** Food, rent, fuel. Charged every day, so standing still costs something. */
 export const LIVING = by([40, 100, 200, 350, 600]);
 /** Total reputation needed before the regional pro will look at you. */
-export const REP_FOR_PRO = by([45, 115, 205, 315, 440]);
+export const REP_FOR_PRO = by([45, 185, 375, 800, 1650]);
+/** What a sponsor puts up when you arrive somewhere new, so a better car is within reach. */
+export const SPONSOR = by([0, 5000, 13000, 24000, 34000]);
 export const REP_WIN = by([9, 12, 15, 18, 21]);
 export const REP_PRO = by([12, 18, 25, 32, 40]);
 export const REP_WRECK = -4;

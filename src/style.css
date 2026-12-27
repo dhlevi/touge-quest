@@ -45,6 +45,8 @@ h2 { font-size: 27px; font-weight: 700; line-height: 1.1; }
 
 .route-fog { fill: none; stroke: #dfe8ec; stroke-opacity: .34; stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
 .route-bg { stroke: rgb(0 0 0 / .55); stroke-width: 7; }
+
+.route-loose { fill: none; stroke: #b9854f; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
 .route-fg { stroke: var(--text); stroke-width: 2.6; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; }
 dt { color: var(--dim); }
@@ -262,3 +264,12 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 .names .on span { color: var(--text); }
 .fame { height: 9px; border-radius: 5px; background: linear-gradient(to right, var(--sign) var(--n), rgb(0 0 0 / .45) var(--n)); position: relative; }
 .fame::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, transparent 31%, var(--ink) 31% 33%, transparent 33% 62%, var(--ink) 62% 64%, transparent 64%); }
+
+/* Choosing a country */
+.lands { display: grid; gap: 10px; }
+.lands h3 { font-size: 17px; color: var(--dim); font-weight: 600; margin: 0 0 5px; }
+.lands .chips { margin: 0; }
+.land-card { display: grid; gap: 5px; }
+.land-card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; margin: 4px 0 0; }
+.land-card dt { color: var(--dim); }
+.land-card dd { margin: 0; text-align: left; font-weight: 500; }

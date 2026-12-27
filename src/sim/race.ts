@@ -2,6 +2,7 @@ import { carById, type CarSpec } from './cars';
 import { RoadSurface, TYRES, type Conditions, type TyreId } from './conditions';
 import { AiDriver, RacingLine, type DriverProfile } from './driver';
 import { CROWD_BONUS, placeCrowd, type Stand } from './crowd';
+import { ANIMAL_NAME, countryOf, speedText, type Country, type RoadKind } from './country';
 import { fogOn, type FogBank } from './fog';
 import { contact, clarity, LiveRoad, LOOK_TIME, sightRange, TRAP_SPEED, type SiteConfig, type Solid } from './hazards';
 import { clamp } from './math';
@@ -30,6 +31,8 @@ export interface RaceConfig {
   seed: string;
   length: number;
   direction: Direction;
+  /** What the pass is surfaced with. Left out: perfectly smooth tarmac. */
+  road?: RoadKind;
   conditions: Conditions;
   entries: EntryConfig[];
   /** What else is on the road tonight. */
@@ -93,6 +96,7 @@ export class Race {
   readonly entries: Entry[];
   readonly road: LiveRoad;
   readonly fog: FogBank | null;
+  readonly country: Country;
   /** Corners with people watching. */
   readonly stands: Stand[];
   /** Seconds of clear looking the player has had at each site. */
@@ -107,7 +111,8 @@ export class Race {
 
   constructor(readonly config: RaceConfig) {
     this.track = new Track(config);
-    this.surface = new RoadSurface(config.conditions, config.seed);
+    this.surface = new RoadSurface(config.conditions, config.seed, this.track);
+    this.country = countryOf(config.conditions.country);
     this.road = new LiveRoad(this.track, this.surface, config.sites ?? []);
     this.fog = fogOn(this.track, config.conditions);
     this.stands = placeCrowd(this.track, config.crowd ?? 0);
@@ -178,18 +183,18 @@ export class Race {
     this.road.step(dt, this.entries.filter((e) => !e.car.tumble).map((e) => asSolid(e.car)));
     for (const site of this.road.sites) for (const b of site.bodies) {
       if (b.gone) continue;
-      const person = b.kind === 'cyclist' || b.kind === 'hiker';
+      const person = b.kind === 'cyclist' || b.kind === 'hiker' || b.kind === 'animal';
       for (const e of racing) {
         const v = e.car, dist2 = (v.x - b.x) ** 2 + (v.z - b.z) ** 2, mine = e === this.entries[0] && !e.ai;
         if (person) {
           // They jump clear, every time. It is your name that takes the damage.
           const key = `${this.entries.indexOf(e)}:${site.id}`;
-          if (b.dive > 0.15 && dist2 < 160 && !this.scared.has(key)) { this.scared.set(key, 1); e.tally.scares++; if (mine) this.say(b.kind === 'cyclist' ? 'The cyclist had to jump' : 'The hikers had to jump', 'bad'); }
+          if (b.dive > 0.15 && dist2 < 160 && !this.scared.has(key)) { this.scared.set(key, 1); e.tally.scares++; if (mine) this.say(b.kind === 'animal' ? `${ANIMAL_NAME[this.country.animal]} bolted` : b.kind === 'cyclist' ? 'The cyclist had to jump' : 'The hikers had to jump', 'bad'); }
           continue;
         }
         if (b.kind === 'police' && dist2 < 26 * 26 && v.speed > TRAP_SPEED) {
           const key = `${this.entries.indexOf(e)}:${site.id}`;
-          if (!this.scared.has(key)) { this.scared.set(key, 1); site.alert = true; e.tally.tickets++; if (mine) this.say(`Speed trap: ${Math.round(v.speed * 3.6)} km/h`, 'bad'); }
+          if (!this.scared.has(key)) { this.scared.set(key, 1); site.alert = true; e.tally.tickets++; if (mine) this.say(`Speed trap: ${speedText(this.country, v.speed)}`, 'bad'); }
         }
         if (dist2 > 60) continue;
         const o = asSolid(v), hit = contact(o, b);

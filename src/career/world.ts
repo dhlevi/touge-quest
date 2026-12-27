@@ -1,5 +1,6 @@
 import { CARS, carClass, CLASSES, type CarSpec } from '../sim/cars';
-import type { Conditions, FogKind, Season, TimeOfDay, TyreId, Weather } from '../sim/conditions';
+import type { Conditions, FogKind, TimeOfDay, TyreId, Weather } from '../sim/conditions';
+import { countryOf, type CountryId, type Quarter, type RoadKind } from '../sim/country';
 import { lerp } from '../sim/math';
 import { passIdentity } from '../sim/names';
 import { Rng } from '../sim/rng';
@@ -9,7 +10,7 @@ import type { Upgrades } from './garage';
 
 /** Regions, their permanent passes, the people who race there, and the weather. */
 
-export interface Pass { seed: string; name: string; route: number; length: number }
+export interface Pass { seed: string; name: string; route: number; length: number; /** Missing in old saves: tarmac. */ road?: RoadKind }
 export interface Racer {
   id: string;
   name: string;
@@ -32,31 +33,32 @@ export interface Racer {
   /** Followed you here from the last region. */
   followed?: boolean;
 }
-export interface Region { index: number; name: string; passes: Pass[]; racers: Racer[]; pro: Racer }
+export interface Region { index: number; country?: CountryId; name: string; passes: Pass[]; racers: Racer[]; pro: Racer }
 
-const REGION_NAMES = ['Kurokawa Hills', 'Amagiri Coast', 'Hakurei Range', 'Tenjin Highlands', 'Ryuzan Massif', 'Okuyama', 'Seto Ridge', 'Kaminari Plateau'];
-const NAMES = ['Aoi', 'Daichi', 'Emi', 'Fumio', 'Genta', 'Hana', 'Isamu', 'Jun', 'Kaede', 'Kenta', 'Mako', 'Masa', 'Nao', 'Noriko', 'Osamu', 'Ren', 'Riku', 'Rin', 'Saki', 'Shun', 'Sora', 'Taichi', 'Takumi-chan', 'Tetsu', 'Umeko', 'Wataru', 'Yoko', 'Yuji', 'Yuna', 'Zenji', 'Big Hiro', 'Little Hiro', 'Dentist Mori', 'Tofu Kid', 'Auntie Sato', 'Professor', 'The Postman', 'Number Nine', 'Ghost', 'Lucky', 'Nurse Ito', 'Gravel', 'Two-Tone', 'Sensei Abe', 'Radio', 'The Twins', 'Noodle', 'Fuse', 'Badger', 'Midori'];
 const PROS = [
-  { name: 'Reiko of the Bridge', skill: 0.6, carId: 'kitsune', upgrades: { suspension: 1, diff: 1 } },
-  { name: 'Captain Hoshino', skill: 0.69, carId: 'raijin', upgrades: { suspension: 1 } },
-  { name: 'The Swallow', skill: 0.78, carId: 'tsubame', upgrades: { engine: 1, suspension: 2, brakes: 1 } },
-  { name: 'Dr Kurosawa', skill: 0.87, carId: 'ryujin', upgrades: { engine: 1, suspension: 2, brakes: 2 } },
-  { name: 'Old Man Goto', skill: 0.96, carId: 'tengu', upgrades: { engine: 2, suspension: 3, brakes: 2, weight: 1 } },
-] satisfies { name: string; skill: number; carId: string; upgrades: Upgrades }[];
+  { skill: 0.6, carId: 'kitsune', upgrades: { suspension: 1, diff: 1 } },
+  { skill: 0.69, carId: 'yamaneko', upgrades: { suspension: 1 } },
+  { skill: 0.78, carId: 'tsubame', upgrades: { suspension: 1 } },
+  { skill: 0.85, carId: 'ryujin', upgrades: { suspension: 1, brakes: 1 } },
+  { skill: 0.96, carId: 'tengu', upgrades: { engine: 2, suspension: 3, brakes: 2, weight: 1 } },
+] satisfies { skill: number; carId: string; upgrades: Upgrades }[];
 /** Price band of the cars people drive in each region. */
 const BAND: [number, number][] = [[0, 7500], [3000, 15000], [7000, 26000], [14000, 42000], [22000, 1e9]];
 
-export function makeRegion(run: string, index: number): Region {
+export function makeRegion(run: string, index: number, country: CountryId = 'japan'): Region {
+  const land = countryOf(country), roads = new Rng(`${run}:roads:${index}`);
   const rng = new Rng(`${run}:region:${index}`), r = Math.min(index, LAST_REGION);
   const lengths = [1300, 1600, 1900, 2300, 3000];
   const used = new Set<string>();
   const passes = lengths.map((length, i) => {
-    let seed = '', id = passIdentity('x');
-    for (let k = 0; k < 20; k++) { seed = `${run}-${index}-${i}-${k}`; id = passIdentity(seed); if (!used.has(id.name)) break; }
+    let seed = '', id = passIdentity('x', country);
+    for (let k = 0; k < 20; k++) { seed = `${run}-${index}-${i}-${k}`; id = passIdentity(seed, country); if (!used.has(id.name)) break; }
     used.add(id.name);
-    return { seed, length, ...id };
+    // The first pass anyone shows you is always sealed.
+    const x = roads.next(), road: RoadKind = i === 0 ? 'tarmac' : x < land.gravel ? 'gravel' : x < land.gravel + land.mixed ? 'mixed' : 'tarmac';
+    return { seed, length, ...id, road };
   });
-  const names = shuffle(rng, NAMES);
+  const names = shuffle(rng, land.people);
   const pool = CARS.filter((c) => c.price >= BAND[r][0] && c.price <= BAND[r][1]);
   const racers = Array.from({ length: 11 }, (_, i): Racer => {
     // An even spread from back-markers to the ones who could turn pro.
@@ -70,8 +72,8 @@ export function makeRegion(run: string, index: number): Region {
     };
   });
   const p = PROS[r];
-  const pro: Racer = { id: `${index}-pro`, aggression: 0.35, reputed: p.skill, seen: 0, starts: 60 + 20 * r, wins: 55 + 19 * r, outUntil: 0, pro: true, ...p };
-  return { index, name: REGION_NAMES[index % REGION_NAMES.length], passes, racers, pro };
+  const pro: Racer = { id: `${index}-pro`, aggression: 0.35, reputed: p.skill, seen: 0, starts: 60 + 20 * r, wins: 55 + 19 * r, outUntil: 0, pro: true, name: land.pros[r], ...p };
+  return { index, country, name: land.regions[index % land.regions.length], passes, racers, pro };
 }
 
 export function shuffle<T>(rng: Rng, xs: readonly T[]): T[] {
@@ -80,28 +82,26 @@ export function shuffle<T>(rng: Rng, xs: readonly T[]): T[] {
   return a;
 }
 
-const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
-export const seasonOn = (day: number): Season => SEASONS[Math.floor((day - 1) / DAYS_PER_SEASON) % 4];
-export function weatherOn(run: string, day: number): Weather {
-  const x = new Rng(`${run}:weather:${day}`).next();
-  switch (seasonOn(day)) {
-    case 'spring': return x < 0.62 ? 'dry' : 'rain';
-    case 'summer': return x < 0.76 ? 'dry' : 'rain';
-    case 'autumn': return x < 0.62 ? 'dry' : 'rain';
-    case 'winter': return x < 0.36 ? 'dry' : x < 0.76 ? 'snow' : 'ice';
-  }
+/** The quarter of the year a day falls in. What a quarter is like depends on the country. */
+export const quarterOn = (day: number, country?: CountryId): Quarter => countryOf(country).year[Math.floor((day - 1) / DAYS_PER_SEASON) % 4];
+/** First day of the season after this one. */
+export const nextSeason = (day: number) => (Math.floor((day - 1) / DAYS_PER_SEASON) + 1) * DAYS_PER_SEASON + 1;
+export function weatherOn(run: string, day: number, country?: CountryId): Weather {
+  const x = new Rng(`${run}:weather:${day}`).next(), { rain, snow, ice } = quarterOn(day, country), dry = 1 - rain - snow - ice;
+  return x < dry ? 'dry' : x < dry + rain ? 'rain' : x < dry + rain + snow ? 'snow' : 'ice';
 }
-/** Some nights fog settles on the mountains. Mostly after rain, and hardly ever in summer. */
-export function fogDay(run: string, day: number): FogKind | undefined {
-  const rng = new Rng(`${run}:fog:${day}`), weather = weatherOn(run, day);
-  const odds = { spring: 0.24, summer: 0.12, autumn: 0.32, winter: 0.18 }[seasonOn(day)] + (weather === 'rain' ? 0.12 : 0);
-  if (!rng.chance(odds)) return undefined;
-  // Rain hangs on the tops; still, dry air sinks into the valley.
-  return rng.chance(0.3) ? 'bank' : rng.chance(weather === 'dry' ? 0.75 : 0.3) ? 'valley' : 'cloud';
+/** Some nights fog settles on the mountains, mostly after rain. In a desert it is dust. */
+export function fogDay(run: string, day: number, country?: CountryId): FogKind | undefined {
+  const rng = new Rng(`${run}:fog:${day}`), weather = weatherOn(run, day, country), { dust } = countryOf(country);
+  if (!rng.chance(quarterOn(day, country).fog + (weather === 'rain' ? 0.12 : 0))) return undefined;
+  // Rain hangs on the tops; still, dry air sinks into the valley. Dust never gets up there at all.
+  return rng.chance(0.3) ? 'bank' : dust || rng.chance(weather === 'dry' ? 0.75 : 0.3) ? 'valley' : 'cloud';
 }
-export const conditionsOn = (run: string, day: number, time: TimeOfDay): Conditions => ({ season: seasonOn(day), weather: weatherOn(run, day), time, fog: fogDay(run, day) });
-/** What anyone local would fit for the weather. */
-export const SENSIBLE_TYRES: Record<Weather, TyreId> = { dry: 'street', rain: 'street', snow: 'winter', ice: 'ice' };
+export const conditionsOn = (run: string, day: number, time: TimeOfDay, country?: CountryId): Conditions => ({ season: quarterOn(day, country).season, weather: weatherOn(run, day, country), time, fog: fogDay(run, day, country), country });
+/** What anyone local would fit for the weather and the road. */
+export function sensibleTyre(weather: Weather, road: RoadKind = 'tarmac'): TyreId {
+  return weather === 'snow' ? 'winter' : weather === 'ice' ? 'ice' : road === 'tarmac' ? 'street' : 'gravel';
+}
 
 // --- Entry rules -----------------------------------------------------------------
 

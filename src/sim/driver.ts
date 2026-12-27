@@ -61,16 +61,25 @@ export class RacingLine {
     });
   }
 
-  speedProfile(mu: number, brakeShare: number, limit?: Float64Array): Float64Array {
+  /** How grip at each point compares with the average. Undefined when it is all the same. */
+  gripAlong(surface: RoadSurface, tyre: TyreCompound): Float64Array | undefined {
+    if (!this.track.loose) return undefined;
+    const mean = surface.meanMu(tyre);
+    return Float64Array.from(this.offset, (_, i) => (surface.muAt(tyre, i * STEP) / mean) * (1 - 0.08 * surface.loose(i * STEP)));
+  }
+
+  /** @param grip multiplies `mean` along the line, where the surface changes. */
+  speedProfile(mean: number, brakeShare: number, limit?: Float64Array, grip?: Float64Array): Float64Array {
     const v = new Float64Array(this.n);
     for (let i = 0; i < this.n; i++) {
       // Worst curvature nearby, so the plan is ready slightly early.
       const k = Math.max(Math.abs(this.curvature[Math.max(0, i - 1)]), Math.abs(this.curvature[i]), Math.abs(this.curvature[Math.min(this.n - 1, i + 1)]));
+      const mu = mean * (grip ? grip[i] : 1);
       v[i] = Math.min(70, Math.sqrt((mu * G) / Math.max(k, 1e-4)), limit ? limit[i] : Infinity);
     }
     for (let i = this.n - 2; i >= 0; i--) {
       const grade = this.track.grade[Math.min(this.track.n - 1, i * 2)];
-      const lat = (v[i] * v[i] * Math.abs(this.curvature[i])) / (mu * G);
+      const mu = mean * (grip ? grip[i] : 1), lat = (v[i] * v[i] * Math.abs(this.curvature[i])) / (mu * G);
       const spare = Math.sqrt(Math.max(0.08, 1 - Math.min(1, lat) ** 2));
       const decel = Math.max(0.6, G * (mu * brakeShare * spare + grade));
       v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * decel * STEP));
@@ -103,7 +112,7 @@ export function drivingPlan(line: RacingLine, surface: RoadSurface, tyre: TyreCo
     const v = blindSpeed(fog.sight(line.track.point(i * STEP).y), mu, profile.skill * 0.85 + profile.aggression * 0.15);
     return water ? Math.min(v, water[i]) : v;
   }) : water;
-  return line.speedProfile(mu * commit, lerp(0.55, 0.8, profile.skill), limit);
+  return line.speedProfile(mu * commit, lerp(0.55, 0.8, profile.skill), limit, line.gripAlong(surface, tyre));
 }
 
 /** Expected time over the pass without driving it: the plan, limited by what the engine can do. */

@@ -67,6 +67,15 @@ name follows how you drive now. Each has three levels, reached after roughly 3, 
 - **Menace:** calm drivers move over for you. Hotheads arrive already cross.
 - **Rocket:** challengers stake more.
 
+**Countries.** One is chosen at the start and lasts the run. Each has four quarters of its own (monsoon, dry season, high
+summer), pass types, names and hazards. All of it is data in `sim/country.ts`, so adding one is a single entry. The first pass
+in a region is always tarmac.
+
+**Pace.** Target days per region: 15, 20 to 30, 30 to 40, then 50 to 80 for each of the last two. Reputation sets the length, and
+a sponsor's cheque on arrival keeps money from being the wall. `npm run balance` prints days per region. A strong scripted
+driver takes about 12, 25, 41, 50 and 68; a middling one 13, 30, 39, 89 and 61. Moving on jumps to the first day of the next
+season. Injuries heal and workshop jobs finish on the way, and nothing is charged for it.
+
 **Crowds.** They stand on the outside of the sharpest corners. Drift points count for 1.5 times as much in front of them.
 Crowds never affect how anyone drives, and they jump clear of a car that leaves the road.
 
@@ -99,6 +108,8 @@ Rewinds and replays both rely on the sim being exactly repeatable (`sim/replay.t
 - Does the first wreck feel fair? A sensible player should keep about $1,000 back.
 - Overtaking AI on narrow roads is hard, and the grid draw matters a lot. Right for touge, or frustrating?
 - Does a spotter run feel worth the time? And is it clear when you are going too fast to see?
+- Is region two still slow? Does region four drag instead?
+- Is gravel fun on a keyboard? Is the car too light over crests?
 - Do grudges feel personal or just annoying? Is leaning on you at level 2 too much?
 - Does the blame for contact match what you saw?
 - Is fog tense or blind? Sight in the thick of it is one number in `sim/fog.ts` (20 to 29 m).

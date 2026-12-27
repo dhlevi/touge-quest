@@ -1,15 +1,17 @@
 import * as B from '../../career/balance';
 import { cash, days, recordKey, type Activity, type Career, type Match, type Offer, type Report, type SafetyRun, STARTERS } from '../../career/career';
 import { damageOf, dealerStock, needsRepair, repairCost, repairDays, specOf, tyreCost, upgradeCost, UPGRADES, valueOf, type OwnedCar } from '../../career/garage';
-import { conditionsOn, fogDay, ruleLabel, seasonOn, SENSIBLE_TYRES, weatherOn, type Racer, type Venue } from '../../career/world';
+import { fogDay, quarterOn, ruleLabel, sensibleTyre, weatherOn, type Racer, type Venue } from '../../career/world';
 import { carById, carClass, peakPower, type CarSpec } from '../../sim/cars';
 import { TYRES, type TyreId } from '../../sim/conditions';
 import { formatTime, h, svg } from '../dom';
 import { fogOn } from '../../sim/fog';
-import { fogPaths, routePath } from '../hud';
+import { ANIMAL_NAME, COUNTRIES, countryOf, ROAD_NAME, speedText, type CountryId } from '../../sim/country';
+import { fogPaths, loosePaths, routePath } from '../hud';
 
 type Tab = 'tonight' | 'garage' | 'dealer' | 'region';
 const FOG = { valley: 'fog in the valleys', bank: 'a band of fog half way up', cloud: 'cloud on the tops' } as const;
+const DUST = { valley: 'dust in the valleys', bank: 'a band of dust half way up', cloud: 'dust on the tops' } as const;
 const WEATHER = { dry: 'Dry', rain: 'Rain', snow: 'Snow', ice: 'Black ice' } as const;
 const money = (n: number) => `$${n.toLocaleString('en')}`;
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -48,7 +50,7 @@ export class Hub {
     const tab = (id: Tab, name: string) => h('button', { type: 'button', role: 'tab', 'aria-selected': this.tab === id, 'data-key': `tab-${id}`, onclick: () => { this.tab = id; this.message = ''; this.build(); this.el.querySelector('.menu-scroll')!.scrollTop = 0; } }, name);
     this.el.replaceChildren(...[
       h('header', { class: 'status' },
-        h('div', {}, h('h1', {}, s.region.name), h('p', {}, `Day ${s.day}, ${seasonOn(s.day)}. Tonight: ${this.sky(s.day)}. Tomorrow: ${this.sky(s.day + 1)}.`)),
+        h('div', {}, h('h1', {}, s.region.name), h('p', {}, `${this.c.country.name}. Day ${s.day}, ${quarterOn(s.day, s.region.country).name}. Tonight: ${this.sky(s.day)}. Tomorrow: ${this.sky(s.day + 1)}.`)),
         h('dl', {}, h('dt', {}, 'Money'), h('dd', {}, money(s.money)), h('dt', {}, 'Reputation'), h('dd', {}, s.proBeaten ? String(s.rep) : `${s.rep} / ${this.c.repNeeded}`), h('dt', {}, 'Rewinds'), h('dd', {}, String(s.rewinds)), fame && h('dt', {}, 'Known as'), fame && h('dd', {}, fame.name))),
       s.injury && h('p', { class: 'hurt' }, `${s.injury.name}: ${days(s.injury.days)} to heal. Your hands and feet are slower until then.`),
       h('nav', { role: 'tablist' }, tab('tonight', 'Tonight'), tab('garage', 'Garage'), tab('dealer', 'Buy a car'), tab('region', 'Region')),
@@ -63,12 +65,12 @@ export class Hub {
   }
 
   private sky(day: number) {
-    const { run } = this.c.s, fog = fogDay(run, day), w = WEATHER[weatherOn(run, day)].toLowerCase();
-    return fog ? `${w}, ${FOG[fog]}` : w;
+    const { run, region } = this.c.s, fog = fogDay(run, day, region.country), w = WEATHER[weatherOn(run, day, region.country)].toLowerCase();
+    return fog ? `${w}, ${(this.c.country.dust ? DUST : FOG)[fog]}` : w;
   }
   private place(v: Venue) {
     const p = this.c.s.region.passes[v.pass];
-    return `${p.name}, ${(p.length / 1000).toFixed(1)} km ${v.direction}, ${v.time}`;
+    return `${p.name}, ${(p.length / 1000).toFixed(1)} km ${v.direction}, ${v.time}${p.road && p.road !== 'tarmac' ? `, ${ROAD_NAME[p.road].toLowerCase()}` : ''}`;
   }
   /** What they think of you, if they think anything. */
   private feeling(r: Racer) {
@@ -89,8 +91,8 @@ export class Hub {
     if (s.proBeaten && !s.over) out.push(h('section', { class: 'card pro' }, h('h2', {}, `${s.region.name} is yours`), h('p', {}, 'New roads, faster people, better cars. Your garage and money come with you. There is no coming back.'),
       h('button', { class: 'go', type: 'button', onclick: () => this.try(() => { c.moveOn(); this.tab = 'tonight'; }, true) }, 'Move to the next region')));
     if (car && !car.job) {
-      const want = SENSIBLE_TYRES[weatherOn(s.run, s.day)];
-      if (car.fitted !== want) out.push(h('p', { class: 'advice' }, `You are on ${TYRES[car.fitted].name.toLowerCase()} tyres. Locals will be on ${TYRES[want].name.toLowerCase()} tonight.`));
+      const want = sensibleTyre(c.conditions('night').weather);
+      if (car.fitted !== want) out.push(h('p', { class: 'advice' }, `You are on ${TYRES[car.fitted].name.toLowerCase()} tyres. Locals will be on ${TYRES[want].name.toLowerCase()} tonight${want === 'street' && s.region.passes.some((p) => p.road && p.road !== 'tarmac') ? ', or gravel tyres where the road is loose' : ''}.`));
       if (damageOf(car) > 0.35) out.push(h('p', { class: 'advice' }, `The ${specOf(car).name} is in a bad way. Another hit could finish it.`));
     }
     if (grounded) out.push(h('p', { class: 'advice' }, `${grounded}. You can still watch and bet.`));
@@ -138,7 +140,7 @@ export class Hub {
 
   private safety(run: SafetyRun) {
     const why = this.c.grounded();
-    return h('section', { class: 'card' }, h('h2', {}, 'Safety touge'), h('p', {}, `${this.place(run)}. Hold an average of ${Math.round(run.target * 3.6)} km/h through the traffic. Not faster, not slower. Points for every 100 m, lost for every incident.`),
+    return h('section', { class: 'card' }, h('h2', {}, 'Safety touge'), h('p', {}, `${this.place(run)}. Hold an average of ${speedText(this.c.country, run.target)} through the traffic. Not faster, not slower. Points for every 100 m, lost for every incident.`),
       h('p', { class: 'terms' }, h('span', {}, 'Gold ', h('b', {}, money(run.pay[0]))), h('span', {}, 'Silver ', h('b', {}, money(run.pay[1]))), h('span', {}, 'Bronze ', h('b', {}, money(run.pay[2]))), h('span', {}, h('b', {}, `+${run.rep[0]}`), ' reputation')),
       h('button', { type: 'button', disabled: !!why, 'data-key': 'safety', onclick: () => this.act.go({ kind: 'safety', run }, false) }, why ?? 'Take part'));
   }
@@ -212,10 +214,10 @@ export class Hub {
     return [
       h('h2', {}, 'Passes'),
       h('div', { class: 'passes' }, ...s.region.passes.map((p, i) => {
-        const { track } = c.line({ pass: i, direction: 'downhill', time: 'night' }), { d, at } = routePath(track, 70, 110, 5), mist = fogPaths(track, fogOn(track, conditionsOn(s.run, s.day, 'night')), at);
+        const { track } = c.line({ pass: i, direction: 'downhill', time: 'night' }), { d, at } = routePath(track, 70, 110, 5), mist = fogPaths(track, fogOn(track, c.conditions('night')), at);
         const best = (dir: string) => s.records[recordKey(p.seed, dir)];
-        return h('div', {}, svg(`<svg viewBox="0 0 70 110" aria-hidden="true">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/></svg>`), h('b', {}, p.name),
-          h('span', {}, `${(p.length / 1000).toFixed(1)} km, ${track.corners.filter((k) => k.kind === 'hairpin').length} hairpins`), h('span', {}, `Down ${best('downhill') ? formatTime(best('downhill')) : '-'}`), h('span', {}, `Up ${best('uphill') ? formatTime(best('uphill')) : '-'}`));
+        return h('div', {}, svg(`<svg viewBox="0 0 70 110" aria-hidden="true">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/>${loosePaths(track, at)}</svg>`), h('b', {}, p.name),
+          h('span', {}, `${(p.length / 1000).toFixed(1)} km, ${track.corners.filter((k) => k.kind === 'hairpin').length} hairpins`), p.road && p.road !== 'tarmac' && h('span', {}, ROAD_NAME[p.road]), h('span', {}, `Down ${best('downhill') ? formatTime(best('downhill')) : '-'}`), h('span', {}, `Up ${best('uphill') ? formatTime(best('uphill')) : '-'}`));
       })),
       h('h2', {}, 'Drivers'), h('p', {}, 'The bar is how good you reckon they are. Race or watch them to narrow it down.'),
       h('ul', { class: 'who roster' }, ...[s.region.pro, ...[...s.region.racers].sort((a, b) => b.reputed - a.reputed)].map((r) => {
@@ -239,7 +241,7 @@ const NAMES = [
 ] as const;
 const nameBar = (n: number) => h('i', { class: 'fame', role: 'img', 'aria-label': `Level ${B.NAME_LEVELS.filter((x) => n >= x).length} of 3`, style: `--n:${Math.min(100, (n / B.NAME_LEVELS[2]) * 100)}%` });
 const LINE_NOTE = { off: 'line unknown', shape: 'corners known', corners: 'braking known', on: 'whole line known' } as const;
-const TYRE_NOTE: Record<TyreId, string> = { street: 'Good all round', semislick: 'Dry grip, hopeless in the wet', winter: 'For snow', ice: 'Studs for black ice' };
+const TYRE_NOTE: Record<TyreId, string> = { street: 'Good all round', semislick: 'Dry grip, hopeless in the wet', gravel: 'For loose roads, fair on tarmac', winter: 'For snow', ice: 'Studs for black ice' };
 
 function skillBar(lo: number, hi: number, seen: number) {
   return h('i', { class: 'skill', role: 'img', 'aria-label': `Skill between ${Math.round(lo * 100)} and ${Math.round(hi * 100)} out of 100, seen ${seen} times`, style: `--lo:${lo * 100}%;--hi:${hi * 100}%` });
@@ -255,17 +257,33 @@ function carButton(s: CarSpec, state: string, on: boolean, f: () => void, key: s
 
 // --- Other career screens --------------------------------------------------------------
 
-export function newCareer(start: (seed: string, starter: number) => void, back: () => void): HTMLElement {
-  let pick = 0;
+/** What a country is like to race in, read off its own numbers. */
+function landCard(id: CountryId) {
+  const c = countryOf(id), row = (k: string, v: string) => [h('dt', {}, k), h('dd', {}, v)];
+  const loose = c.gravel + c.mixed, bad = [c.potholes >= 0.6 && 'potholes', c.sand >= 0.3 && 'drifting sand', c.dust ? 'dust' : c.year.some((x) => x.fog >= 0.3) && 'fog', c.year.some((x) => x.snow > 0.25) && 'snow', ANIMAL_NAME[c.animal].toLowerCase()].filter((x) => x);
+  return h('section', { class: 'card land-card' }, h('h2', {}, c.name), h('p', {}, c.blurb), h('dl', {},
+    ...row('Traffic', `Keeps ${c.keep}, speeds in ${c.mph ? 'mph' : 'km/h'}`),
+    ...row('Year', cap([...new Set(c.year.map((x) => x.name))].join(', '))),
+    ...row('Roads', c.gravel >= 0.25 ? 'A lot of gravel' : loose >= 0.2 ? 'Some gravel' : loose > 0 ? 'Nearly all tarmac' : 'All tarmac'),
+    ...row('Look out for', cap(bad.join(', ')))));
+}
+
+export function newCareer(start: (seed: string, starter: number, country: CountryId) => void, back: () => void): HTMLElement {
+  let pick = 0, land: CountryId = 'japan';
+  const all = Object.values(COUNTRIES), continents = [...new Set(all.map((c) => c.continent))];
   const el = h('main', { class: 'menu hub' });
   const seed = h('input', { id: 'run', value: `run-${Math.floor(Math.random() * 9000 + 1000)}`, maxlength: 24, autocomplete: 'off', spellcheck: 'false' });
-  const draw = () => el.replaceChildren(
+  const draw = () => { const top = el.querySelector('.menu-scroll')?.scrollTop ?? 0, focus = (document.activeElement as HTMLElement | null)?.dataset.key; el.replaceChildren(
     h('header', { class: 'status' }, h('div', {}, h('h1', {}, 'New career'), h('p', {}, 'A cheap car, a little money, and nobody knows your name.'))),
-    h('div', { class: 'menu-scroll' }, h('h2', {}, 'Pick your first car'),
+    h('div', { class: 'menu-scroll' }, h('h2', {}, 'Where are you from?'),
+      h('div', { class: 'lands' }, ...continents.map((k) => h('div', {}, h('h3', {}, k), h('div', { class: 'chips', role: 'group', 'aria-label': k }, ...all.filter((c) => c.continent === k).map((c) => h('button', { type: 'button', 'aria-pressed': land === c.id, 'data-key': `land-${c.id}`, onclick: () => { land = c.id; draw(); } }, c.name)))))),
+      landCard(land), h('h2', {}, 'Pick your first car'),
       ...STARTERS.map(({ carId, extra }, i) => { const s = carById(carId); return h('button', { type: 'button', class: 'car wide', 'aria-pressed': pick === i, 'data-key': `start-${i}`, style: `--paint:#${s.color.toString(16).padStart(6, '0')}`, onclick: () => { pick = i; draw(); } }, h('b', {}, s.name), h('span', {}, describe(s)), h('span', {}, s.blurb), h('span', {}, `Leaves you ${money(B.START_MONEY + extra)}`)); }),
       h('p', {}, 'Wreck your car and you need the cash for another, or the run is over. Work your reputation up, beat the regional pro, and move on. Five regions make a legend.'),
       h('div', { class: 'seed' }, h('label', { for: 'run' }, 'World seed'), seed)),
-    h('footer', { class: 'hub-foot' }, h('button', { class: 'go', type: 'button', 'data-key': 'begin', onclick: () => start(seed.value.trim() || 'touge', pick) }, 'Start'), h('button', { type: 'button', onclick: back }, 'Back')));
+    h('footer', { class: 'hub-foot' }, h('button', { class: 'go', type: 'button', 'data-key': 'begin', onclick: () => start(seed.value.trim() || 'touge', pick, land) }, 'Start'), h('button', { type: 'button', onclick: back }, 'Back')));
+    el.querySelector('.menu-scroll')!.scrollTop = top;
+    if (focus) el.querySelector<HTMLElement>(`[data-key="${focus}"]`)?.focus(); };
   draw();
   return el;
 }

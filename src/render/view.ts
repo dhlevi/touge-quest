@@ -193,19 +193,21 @@ export class View {
     const puff = new THREE.Color(loose ? 0xf4f8fb : weather === 'rain' ? 0xb9c6d0 : 0xd9d7d2).multiplyScalar(light);
     const dust = new THREE.Color(loose ? 0xf4f8fb : 0x9c8a6a).multiplyScalar(light);
     const rubber = loose ? new THREE.Color(0x77838c) : new THREE.Color(0x0b0b0c);
+    const earth = new THREE.Color(this.pal.loose).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(light), scuff = new THREE.Color(this.pal.loose).multiplyScalar(0.5);
     race.entries.forEach((e, ei) => {
+      const dirt = loose ? 0 : surface.loose(e.car.proj.s), dusty = dirt > 0.5 && weather !== 'rain';
       const v = e.car, cos = Math.cos(v.yaw), sin = Math.sin(v.yaw);
       v.wheels.forEach((w, k) => {
         const x = v.x + cos * w.px - sin * w.py, z = v.z + sin * w.px + cos * w.py;
         const sliding = v.tumble || w.load < 200 ? 0 : clamp01((w.slip - 1) * 0.8) * clamp01(w.slipSpeed / 4);
-        const a = loose ? (v.speed > 1 && !v.tumble ? 0.22 + sliding * 0.4 : 0) : sliding * (weather === 'dry' ? 0.62 : 0.22);
+        const a = loose ? (v.speed > 1 && !v.tumble ? 0.22 + sliding * 0.4 : 0) : dirt > 0.5 ? (v.speed > 2 ? 0.1 : 0) + sliding * 0.4 : sliding * (weather === 'dry' ? 0.62 : 0.22);
         const d = v.proj.d + w.py;
-        this.skids.mark(`${ei}${k}`, x, v.y + 0.03 + (loose ? surface.snowLie(v.proj.s, v.proj.d + w.py, v.proj.halfWidth) * SNOW_LIFT : 0) + (v.proj.grade * (cos * Math.cos(v.proj.heading) + sin * Math.sin(v.proj.heading))) * w.px, z, a, rubber);
+        this.skids.mark(`${ei}${k}`, x, v.y + 0.03 + (loose ? surface.snowLie(v.proj.s, v.proj.d + w.py, v.proj.halfWidth) * SNOW_LIFT : 0) + (v.proj.grade * (cos * Math.cos(v.proj.heading) + sin * Math.sin(v.proj.heading))) * w.px, z, a, dirt > 0.5 ? scuff : rubber);
         const off = Math.abs(d) > v.proj.halfWidth;
-        const amount = off ? clamp01(v.speed / 12) * 0.5 : weather === 'rain' ? sliding * 0.4 + clamp01((v.speed - 8) / 25) * 0.3 : loose ? sliding * 0.6 + clamp01(v.speed / 25) * 0.15 : sliding * clamp01((w.temp - 25) / 40);
+        const amount = off ? clamp01(v.speed / 12) * 0.5 : dusty ? clamp01((v.speed - 4) / 24) * (k < 2 ? 0.16 : 0.4) + sliding * 0.45 : weather === 'rain' ? sliding * 0.4 + clamp01((v.speed - 8) / 25) * 0.3 : loose ? sliding * 0.6 + clamp01(v.speed / 25) * 0.15 : sliding * clamp01((w.temp - 25) / 40);
         if (!v.tumble && Math.random() < amount * dt * 60) {
           this.smoke.emit(x, v.y + 0.2, z, v.vx * 0.25 + rnd(1), 0.6 + Math.random(), v.vz * 0.25 + rnd(1), {
-            life: 0.6 + Math.random() * (weather === 'dry' && !off ? 1.1 : 0.4), size: 0.7, grow: 2.6, alpha: off ? 0.3 : weather === 'rain' ? 0.16 : 0.26, color: off ? dust : puff,
+            life: 0.6 + Math.random() * (weather === 'dry' && !off ? 1.1 : 0.4) + (dusty ? 0.5 : 0), size: 0.7, grow: dusty ? 3.4 : 2.6, alpha: off ? 0.3 : dusty ? 0.34 : weather === 'rain' ? 0.16 : 0.26, color: dirt > 0.5 ? earth : off ? dust : puff,
           });
         }
       });
@@ -250,6 +252,10 @@ export class View {
 
   private impact(v: Vehicle, model: CarModel, hit: Vehicle['impacts'][number], light: number) {
     const spark = new THREE.Color(0xffb347), body = new THREE.Color(v.spec.color), steel = new THREE.Color(0xc9cecd);
+    if (hit.kind === 'hole') {
+      this.shake = Math.min(1.6, this.shake + hit.speed * 0.22);
+      return;
+    }
     model.dent(hit.bx, hit.by, hit.speed * (hit.kind === 'ground' ? 0.8 : 0.9));
     this.shake = Math.min(1.6, this.shake + hit.speed * 0.045);
     const n = Math.min(26, Math.round(hit.speed * (hit.kind === 'ground' ? 0.7 : 2.2)));
@@ -395,7 +401,7 @@ export class View {
     // Buzz with speed, rattle on the shoulder, and shudder when arriving too fast for the corner.
     this.danger += ((tumbling ? 0 : this.guide.danger(focus)) - this.danger) * (1 - Math.exp(-dt * 6));
     if (tumbling || fx === 0) return;
-    const rough = Math.abs(car.proj.d) > car.proj.halfWidth ? clamp01(speed / 14) : 0;
+    const rough = Math.abs(car.proj.d) > car.proj.halfWidth ? clamp01(speed / 14) : 0.4 * this.race!.surface.loose(car.proj.s) * clamp01(speed / 20);
     const buzz = fx * 0.35 * (0.05 * smoothstep(15, 36, speed) + 0.07 * this.danger * clamp01(speed / 16) + 0.07 * rough);
     const t = this.time;
     cam.translateX(buzz * (Math.sin(t * 30) + 0.6 * Math.sin(t * 50 + 1)));

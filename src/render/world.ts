@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RoadSurface } from '../sim/conditions';
+import { countryOf, type Country } from '../sim/country';
 import { clamp, lerp, smoothstep } from '../sim/math';
 import { makeNoise2, Rng } from '../sim/rng';
 import { DS, type Track } from '../sim/track';
-import type { Palette } from './palette';
+import type { Palette, Plant } from './palette';
 
 const COLS = 10;
 /** Snow is drawn a little deeper than it is, to read from above. */
@@ -19,8 +20,10 @@ export class World {
   private rails: [THREE.InstancedMesh, THREE.InstancedMesh];
   private posts: [THREE.InstancedMesh, THREE.InstancedMesh];
   private intact: Float32Array[];
+  private land: Country;
 
   constructor(readonly track: Track, surface: RoadSurface, private pal: Palette) {
+    this.land = countryOf(surface.conditions.country);
     this.group.add(this.road(surface), this.shoulders(), this.markings(), this.terrain());
     const w = surface.conditions.weather;
     if (w === 'rain') this.group.add(this.puddles(surface));
@@ -28,7 +31,7 @@ export class World {
     this.rails = [this.railSide(0), this.railSide(1)];
     this.posts = [this.postSide(0), this.postSide(1)];
     this.intact = [...this.rails, ...this.posts].map((m) => (m.instanceMatrix.array as Float32Array).slice());
-    this.group.add(...this.rails, ...this.posts, this.walls(), this.trees(), this.chevrons(), this.delineators(), this.wear(), this.lampPosts(), this.gate(track.startS, 0xffffff), this.gate(track.finishS, 0xf5b700));
+    this.group.add(...this.rails, ...this.posts, this.walls(), this.trees(), this.chevrons(), this.warnings(), this.delineators(), this.wear(), this.lampPosts(), this.gate(track.startS, 0xffffff), this.gate(track.finishS, 0xf5b700));
   }
 
   dispose() {
@@ -77,9 +80,10 @@ export class World {
     const rut = new THREE.Color(0x8b949a);
     const snow = surface.conditions.weather === 'snow', wetRoad = surface.conditions.weather === 'rain';
     const noise = makeNoise2(77);
-    // Red anti-skid surfacing in the braking zone and first half of tight corners.
+    const dirt = new THREE.Color(pal.loose), pale = new THREE.Color(pal.loose).lerp(new THREE.Color(0xffffff), 0.28);
+    // Japan lays red anti-skid surfacing in the braking zone and first half of tight corners.
     const redness = new Float32Array(track.n);
-    for (const k of track.corners) if (k.kind === 'hairpin') {
+    if (this.land.id === 'japan') for (const k of track.corners) if (k.kind === 'hairpin') {
       for (let s = k.start - 26; s < k.apex; s += DS) redness[clamp(Math.round(s / DS), 0, track.n - 1)] = 1;
     }
     for (let i = 0; i < track.n; i++) {
@@ -93,6 +97,13 @@ export class World {
         else {
           const lane = Math.min(Math.abs(Math.abs(d) - 1.1), Math.abs(Math.abs(d) - 2.7));
           c.lerp(rut, 0.75 * (1 - smoothstep(0.15, 0.6, lane)));
+        }
+        const loose = snow ? 0 : surface.loose(s);
+        if (loose > 0) {
+          // Two pale wheel tracks with looser stuff heaped between and beside them.
+          const lane = 1 - smoothstep(0.25, 0.9, Math.abs(Math.abs(d) - 1.45));
+          c.lerp(rut.copy(dirt).lerp(pale, 0.25 + 0.75 * lane), loose);
+          c.multiplyScalar(lerp(1, 0.82 + 0.3 * noise(s / 2.5, d * 1.7 + 9), loose));
         }
         c.multiplyScalar(0.9 + 0.2 * noise(s / 9, d / 2));
         if (!wetRoad) c.lerp(patch, surface.patch(s, d) * 0.9);
@@ -139,11 +150,15 @@ export class World {
       mesh.receiveShadow = true;
       group.add(mesh);
     };
-    // Japanese passes run a solid orange no-overtaking line.
-    mk(0xf0a020, (p, i) => this.ribbon(() => -0.08, () => 0.08, 0.02, () => true, p, i));
-    mk(0xe9ebe6, (p, i) => {
-      this.ribbon((k) => -hw[k] + 0.25, (k) => -hw[k] + 0.4, 0.02, () => true, p, i);
-      this.ribbon((k) => hw[k] - 0.4, (k) => hw[k] - 0.25, 0.02, () => true, p, i);
+    // Nobody paints gravel.
+    const sealed = (k: number) => !track.loose || track.loose[k] < 0.5, { centre, edge } = this.land.signs;
+    mk(centre.color, (p, i) => {
+      if (centre.style === 'double') for (const o of [-0.15, 0.15]) this.ribbon(() => o - 0.055, () => o + 0.055, 0.02, sealed, p, i);
+      else this.ribbon(() => -0.08, () => 0.08, 0.02, centre.style === 'solid' ? sealed : (k) => sealed(k) && k % 5 < 3, p, i);
+    });
+    mk(edge, (p, i) => {
+      this.ribbon((k) => -hw[k] + 0.25, (k) => -hw[k] + 0.4, 0.02, sealed, p, i);
+      this.ribbon((k) => hw[k] - 0.4, (k) => hw[k] - 0.25, 0.02, sealed, p, i);
       for (const s of [track.startS, track.finishS]) {
         const n = Math.round(s / DS);
         this.ribbon((k) => -hw[k] + 0.4, (k) => hw[k] - 0.4, 0.025, (k) => k === n && true, p, i);
@@ -300,6 +315,7 @@ export class World {
     const layer = (color: number, opacity: number, build: (quad: (s0: number, s1: number, d0: number, d1: number) => void) => void) => {
       const pos: number[] = [], idx: number[] = [];
       build((s0, s1, d0, d1) => {
+        if (track.loose && track.loose[clamp(Math.round(s0 / DS), 0, track.n - 1)] > 0.3) return;
         const steps = Math.max(1, Math.ceil((s1 - s0) / DS));
         for (let j = 0; j < steps; j++) {
           const k = pos.length / 3;
@@ -336,6 +352,8 @@ export class World {
     // Slow-down bars, as painted on real roads: the gaps shrink toward the corner, so holding
     // a steady speed feels like accelerating and too much speed feels alarming.
     layer(0xf0f1ea, 0.85, (quad) => {
+      // A row of teeth on the way up to a crest or into a dip.
+      for (const b of track.bumps) { const s = b.s - b.length / 2, hw = hwAt(s); for (let d = -hw + 0.3; d < hw - 0.4; d += 1.05) quad(s, s + 1.3, d, d + 0.5); }
       for (const c of track.corners) {
         if (c.kind !== 'hairpin' && c.kind !== 'tight') continue;
         let s = c.start - 4, gap = 2.2;
@@ -364,7 +382,7 @@ export class World {
       const list = spots.filter((s) => s.dir === dir);
       if (!list.length) continue;
       const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 0.9), new THREE.MeshStandardMaterial({
-        map: chevronTexture(dir), side: THREE.DoubleSide, roughness: 0.4, emissive: 0xffc21a, emissiveMap: chevronTexture(dir), emissiveIntensity: this.pal.dark * 0.45,
+        map: chevronTexture(dir, this.land.signs.chevron), side: THREE.DoubleSide, roughness: 0.4, emissive: 0xffffff, emissiveMap: chevronTexture(dir, this.land.signs.chevron), emissiveIntensity: this.pal.dark * 0.45,
       }), list.length);
       list.forEach((s, k) => {
         const d = (track.halfWidth[s.i] + 1.85) * (s.side ? 1 : -1), p = track.point(s.i * DS, d);
@@ -376,6 +394,28 @@ export class World {
       g.add(finish(mesh));
     }
     return g;
+  }
+
+  /** Roadside warnings for hairpins and bumps, in the local style. */
+  private warnings() {
+    const { track, land, pal } = this, group = new THREE.Group(), side = land.keep === 'left' ? -1 : 1;
+    const spots = new Map<string, number[]>();
+    const add = (icon: string, s: number) => { if (s > 12) spots.set(icon, [...(spots.get(icon) ?? []), s]); };
+    for (const c of track.corners) if (c.kind === 'hairpin') add(c.dir > 0 ? 'right' : 'left', c.start - 42);
+    for (const b of track.bumps) add(b.height > 0 ? 'hump' : 'dip', b.s - 34);
+    const post = new THREE.MeshStandardMaterial({ color: 0x9aa09f, roughness: 0.6 });
+    for (const [icon, list] of spots) {
+      const map = warningTexture(land.signs.warning, icon);
+      const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.4, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: pal.dark * 0.4 }), list.length);
+      const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 1.5, 0.09).translate(0, 0.75, 0), post, list.length);
+      list.forEach((s, k) => {
+        const p = track.point(s, (track.halfWidth[Math.round(s / DS)] + 2.1) * side);
+        boards.setMatrixAt(k, new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y + 2, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.75, -Math.PI / 2 - p.heading, 0, 'YXZ')), new THREE.Vector3(1, 1, 1)));
+        posts.setMatrixAt(k, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z));
+      });
+      group.add(finish(boards), finish(posts));
+    }
+    return group;
   }
 
   private gate(s: number, color: number) {
@@ -399,7 +439,7 @@ export class World {
     const { track, pal } = this;
     const group = new THREE.Group();
     const spots: { i: number; sg: number }[] = [];
-    for (const c of track.corners) if (c.kind === 'hairpin') spots.push({ i: Math.round(c.apex / DS), sg: -c.dir });
+    for (const c of track.corners) if (c.kind === 'hairpin' && !(track.loose && track.loose[Math.round(c.apex / DS)] > 0.5)) spots.push({ i: Math.round(c.apex / DS), sg: -c.dir });
     for (const s of [track.startS - 6, track.finishS + 4]) spots.push({ i: Math.round(s / DS), sg: 1 });
     const pole = new THREE.MeshStandardMaterial({ color: 0x5c6266, roughness: 0.6 });
     const head = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa53a, emissiveIntensity: pal.dark * 3 });
@@ -463,6 +503,18 @@ export class World {
       return paint(g, shade);
     };
     const leafy = mergeGeometries([trunk(2).toNonIndexed(), blob(1.5, 0, 3, 0, 0xffffff), blob(1.1, 0.9, 2.5, 0.5, 0xe2e2e2), blob(1.0, -0.8, 2.6, -0.6, 0xd6d6d6)]);
+    const cone = (r: number, h: number, y: number, shade: number, n = 7) => paint(new THREE.ConeGeometry(r, h, n).translate(0, y, 0), shade).toNonIndexed();
+    const stem = (r: number, h: number, color: number, x = 0, y = h / 2, z = 0) => paint(new THREE.CylinderGeometry(r * 0.85, r, h, 6).translate(x, y, z), color).toNonIndexed();
+    const shapes: Record<Plant, () => THREE.BufferGeometry> = {
+      conifer: () => conifer, leafy: () => leafy,
+      cypress: () => mergeGeometries([stem(0.12, 0.8, 0x5a4636), cone(0.75, 1.6, 1.3, 0xe0e0e0), cone(0.8, 4.6, 3.6, 0xffffff)]),
+      palm: () => mergeGeometries([stem(0.16, 4.4, 0x86694a), ...Array.from({ length: 7 }, (_, k) => paint(new THREE.BoxGeometry(2.3, 0.07, 0.5).translate(1.15, 0, 0).rotateZ(-0.38).rotateY((k / 7) * Math.PI * 2).translate(0, 4.5, 0), k % 2 ? 0xffffff : 0xd8d8d8).toNonIndexed())]),
+      cactus: () => mergeGeometries([stem(0.3, 3.4, 0xffffff), stem(0.2, 1.3, 0xe4e4e4, 0.85, 2.3), stem(0.2, 1, 0xe4e4e4, -0.8, 1.9), paint(new THREE.BoxGeometry(0.8, 0.32, 0.32).translate(0.45, 1.65, 0), 0xdadada).toNonIndexed(), paint(new THREE.BoxGeometry(0.75, 0.32, 0.32).translate(-0.42, 1.4, 0), 0xdadada).toNonIndexed()]),
+      scrub: () => mergeGeometries([paint(new THREE.IcosahedronGeometry(0.95, 0).scale(1, 0.75, 1).translate(0, 0.72, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(0.65, 0).scale(1, 0.75, 1).translate(0.9, 0.6, 0.35), 0xdcdcdc)]),
+      acacia: () => mergeGeometries([stem(0.17, 2.7, 0x6b5440), paint(new THREE.IcosahedronGeometry(1.55, 1).scale(1.15, 0.28, 1.15).translate(0, 3.1, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(1.1, 1).scale(1.1, 0.26, 1.1).translate(0.8, 2.6, 0.5), 0xdedede)]),
+      boulder: () => paint(new THREE.IcosahedronGeometry(1.1, 0).scale(1.2, 0.75, 1).translate(0, 0.45, 0), 0xffffff),
+    };
+    const HEIGHT: Record<Plant, number> = { conifer: 6.2, leafy: 4.6, cypress: 5.9, palm: 4.9, cactus: 3.4, scrub: 1.6, acacia: 3.6, boulder: 1.3 };
     // Grouped into tiles so the ones off screen are never drawn.
     const TILE = 64;
     const tiles = [new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>(), new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>()];
@@ -472,10 +524,10 @@ export class World {
       const x = t.x0 + rng.next() * (t.nx - 1) * t.cell, z = t.z0 + rng.next() * (t.nz - 1) * t.cell;
       const near = t.dist[Math.round((z - t.z0) / t.cell) * t.nx + Math.round((x - t.x0) / t.cell)];
       if (near < 8.5 || near > 88) continue;
-      if (rng.next() > 0.25 + noise(x / 26, z / 26) * 0.95) continue;
+      if (rng.next() > (0.25 + noise(x / 26, z / 26) * 0.95) * pal.density) continue;
       const y = track.terrainHeight(x, z), size = rng.range(0.75, 1.35);
       const broad = noise(x / 40 + 7, z / 40) * 0.7 + rng.next() * 0.3 < pal.broadleaf ? 1 : 0;
-      const tall = (broad ? 4.6 : 6.2) * size;
+      const tall = HEIGHT[pal.plants[broad]] * size;
       // Never let foliage lean over the road from the camera's point of view.
       if (near < 40) {
         const p = track.locate(x, z);
@@ -489,7 +541,7 @@ export class World {
       if (tile) tile.push({ m, c }); else tiles[broad].set(key, [{ m, c }]);
     }
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
-    [conifer, leafy].forEach((g, k) => {
+    pal.plants.map((p) => shapes[p]()).forEach((g, k) => {
       for (const list of tiles[k].values()) {
         const mesh = new THREE.InstancedMesh(g, material, list.length);
         list.forEach((e, i) => { mesh.setMatrixAt(i, e.m); mesh.setColorAt(i, e.c); });
@@ -557,10 +609,29 @@ function grain() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-function chevronTexture(dir: number) {
+/** A warning sign: yellow diamond, or white triangle with a red border. */
+function warningTexture(shape: 'diamond' | 'triangle', icon: string) {
+  return canvasTexture(128, 128, (c) => {
+    c.clearRect(0, 0, 128, 128);
+    const path = (pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
+    c.lineJoin = 'round';
+    if (shape === 'diamond') {
+      path([[64, 6], [122, 64], [64, 122], [6, 64]]); c.fillStyle = '#f5b700'; c.fill();
+      path([[64, 13], [115, 64], [64, 115], [13, 64]]); c.strokeStyle = '#16181a'; c.lineWidth = 4; c.stroke();
+    } else { path([[64, 14], [118, 110], [10, 110]]); c.fillStyle = '#f7f6f0'; c.fill(); c.strokeStyle = '#d3261c'; c.lineWidth = 13; c.stroke(); }
+    c.strokeStyle = c.fillStyle = '#16181a'; c.lineWidth = 9; c.lineCap = 'round';
+    c.translate(64, shape === 'diamond' ? 64 : 76); c.scale(shape === 'diamond' ? 1 : 0.72, shape === 'diamond' ? 1 : 0.72);
+    if (icon === 'left') c.scale(-1, 1);
+    c.beginPath();
+    if (icon === 'hump') { c.moveTo(-32, 14); c.quadraticCurveTo(0, -38, 32, 14); c.closePath(); c.fill(); }
+    else if (icon === 'dip') { c.moveTo(-34, -10); c.lineTo(-20, -10); c.quadraticCurveTo(0, 32, 20, -10); c.lineTo(34, -10); c.stroke(); }
+    else { c.moveTo(-14, 28); c.lineTo(-14, -8); c.arc(0, -8, 14, Math.PI, 0); c.lineTo(14, 6); c.stroke(); c.beginPath(); c.moveTo(0, 4); c.lineTo(28, 4); c.lineTo(14, 24); c.fill(); }
+  });
+}
+function chevronTexture(dir: number, [board, arrow]: [string, string]) {
   return canvasTexture(160, 96, (c) => {
-    c.fillStyle = '#f5b700'; c.fillRect(0, 0, 160, 96);
-    c.fillStyle = '#16181a';
+    c.fillStyle = board; c.fillRect(0, 0, 160, 96);
+    c.fillStyle = arrow;
     if (dir < 0) { c.translate(160, 0); c.scale(-1, 1); }
     for (const x of [18, 82]) {
       c.beginPath(); c.moveTo(x, 10); c.lineTo(x + 28, 10); c.lineTo(x + 58, 48); c.lineTo(x + 28, 86); c.lineTo(x, 86); c.lineTo(x + 30, 48); c.fill();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fogDay, seasonOn } from '../src/career/world';
+import { fogDay, quarterOn } from '../src/career/world';
 import { carById } from '../src/sim/cars';
 import { RoadSurface, TYRES, type FogKind } from '../src/sim/conditions';
 import { estimateTime, RacingLine } from '../src/sim/driver';
@@ -69,7 +69,7 @@ describe('fog', () => {
 
   it('comes some nights of a career, more in autumn than in summer', () => {
     const n = { spring: [0, 0], summer: [0, 0], autumn: [0, 0], winter: [0, 0] };
-    for (let r = 0; r < 60; r++) for (let d = 1; d <= 28; d++) { const c = n[seasonOn(d)]; c[1]++; if (fogDay(`r${r}`, d)) c[0]++; }
+    for (let r = 0; r < 60; r++) for (let d = 1; d <= 28; d++) { const c = n[quarterOn(d).season]; c[1]++; if (fogDay(`r${r}`, d)) c[0]++; }
     const rate = (k: keyof typeof n) => n[k][0] / n[k][1];
     expect(rate('autumn')).toBeGreaterThan(rate('summer') + 0.1);
     for (const k of Object.keys(n) as (keyof typeof n)[]) { expect(rate(k)).toBeGreaterThan(0.05); expect(rate(k)).toBeLessThan(0.5); }

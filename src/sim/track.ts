@@ -1,4 +1,5 @@
 import { clamp, clamp01, lerp, smoothstep, wrapAngle } from './math';
+import type { RoadKind } from './country';
 import { hashString, makeNoise2, Rng } from './rng';
 
 /**
@@ -18,7 +19,9 @@ const RUN_OFF = 170;
 export type Barrier = 'none' | 'rail' | 'wall';
 export type Direction = 'downhill' | 'uphill';
 
-export interface TrackOptions { seed: string; length: number; direction: Direction }
+export interface TrackOptions { seed: string; length: number; direction: Direction; /** Left out: perfectly smooth tarmac. */ road?: RoadKind }
+/** A crest or a dip across the whole road. */
+export interface Bump { s: number; length: number; /** Metres, up or down. */ height: number }
 
 export interface Projection {
   /** Nearest sample index: feed it back as the next hint. */
@@ -69,11 +72,17 @@ export class Track {
   /** Barrier per sample: index 0 left, 1 right. */
   barriers: [Barrier[], Barrier[]];
   corners: Corner[] = [];
+  readonly road: RoadKind;
+  /** 0 sealed .. 1 gravel, per sample. Null when it is all sealed. */
+  loose: Float64Array | null = null;
+  looseShare = 0;
+  bumps: Bump[] = [];
   terrain!: Terrain;
 
   constructor(opts: TrackOptions) {
     this.seed = opts.seed;
     this.direction = opts.direction;
+    this.road = opts.road ?? 'tarmac';
     this.fallSign = opts.direction === 'downhill' ? -1 : 1;
     const rng = new Rng(`${opts.seed}:${opts.direction}:road`);
     const pts = layoutRoad(rng, opts.length + RUN_UP + RUN_OFF);
@@ -89,6 +98,7 @@ export class Track {
     this.halfWidth = new Float64Array(n);
     this.barriers = [new Array<Barrier>(n).fill('none'), new Array<Barrier>(n).fill('none')];
     this.buildElevation(rng);
+    if (opts.road) this.buildSurface(new Rng(`${opts.seed}:${opts.direction}:surface`));
     this.buildWidth(rng);
     this.findCorners();
     this.buildBarriers(rng);
@@ -112,9 +122,39 @@ export class Track {
     }
     const top = Math.min(...y);
     for (let i = 0; i < n; i++) y[i] -= top;
-    for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
-      this.grade[i] = (y[b] - y[a]) / ((b - a) * DS);
+    this.regrade();
+  }
+
+  /** Where it is gravel, and where it was laid badly. Uses its own dice so the road itself stays put. */
+  private buildSurface(rng: Rng) {
+    const { n, y } = this;
+    if (this.road !== 'tarmac') {
+      let l = new Float64Array(n);
+      if (this.road === 'gravel') l.fill(1);
+      else for (let i = rng.int(40, 130); i < n - 60;) {
+        const len = rng.int(70, 210);
+        for (let j = i; j < Math.min(n, i + len); j++) l[j] = 1;
+        i += len + rng.int(90, 260);
+      }
+      l = boxBlur(l, 1);
+      this.loose = l;
+      this.looseShare = l.reduce((a, b) => a + b, 0) / n;
+    }
+    // Loose roads are never graded as often as they should be.
+    const last = this.finishS - 20;
+    for (let s = this.startS + rng.range(60, 200); s < last;) {
+      const rough = this.loose?.[Math.round(s / DS)] ? 1 : 0, length = rng.range(18, 26), height = rng.range(0.24, 0.42) * (rough ? 1.15 : 1) * (rng.chance(0.55) ? 1 : -1);
+      this.bumps.push({ s, length, height });
+      for (let i = Math.floor((s - length / 2) / DS); i <= (s + length / 2) / DS; i++) if (i > 0 && i < n) y[i] += height * Math.max(0, Math.cos(((i * DS - s) / length) * Math.PI)) ** 2;
+      s += rough ? rng.range(70, 240) : rng.range(260, 760);
+    }
+    this.regrade();
+  }
+
+  private regrade() {
+    for (let i = 0; i < this.n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(this.n - 1, i + 1);
+      this.grade[i] = (this.y[b] - this.y[a]) / ((b - a) * DS);
     }
   }
 
@@ -166,7 +206,8 @@ export class Track {
       let i = Math.round(80 / DS);
       while (i < n - 100) {
         const len = rng.int(8, 22);
-        if (rng.chance(0.14)) for (let j = i; j < i + len; j++) if (side[j] === 'rail') side[j] = 'none';
+        // Nobody fences off a logging road.
+        if (rng.chance(this.loose && this.loose[Math.min(n - 1, i)] > 0.5 ? 0.3 : 0.14)) for (let j = i; j < i + len; j++) if (side[j] === 'rail') side[j] = 'none';
         i += len + rng.int(10, 40);
       }
     }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { carById } from '../sim/cars';
+import type { AnimalKind } from '../sim/country';
 import type { Body } from '../sim/hazards';
 import type { Race } from '../sim/race';
 import { CarModel } from './carModel';
@@ -8,6 +9,15 @@ import type { Palette } from './palette';
 import { paint } from './world';
 
 const COLORS = [0xd8dcd8, 0x8d9aa5, 0x6f8f86, 0xb7a98a, 0x9c5a4a, 0x4e5f78];
+
+/** Leg length, body length, height and width, neck length and lean, colour, and anything on top. */
+const BEASTS: Record<AnimalKind, { leg: number; l: number; h: number; w: number; neck: number; lean: number; color: number; head?: number; hump?: boolean; horns?: number }> = {
+  deer: { leg: 0.62, l: 1.05, h: 0.42, w: 0.34, neck: 0.5, lean: 0.6, color: 0xa9713f, horns: 0.4 }, sheep: { leg: 0.3, l: 0.95, h: 0.6, w: 0.58, neck: 0.12, lean: 0.8, color: 0xeeeade, head: 0x2a2826 },
+  goat: { leg: 0.42, l: 0.85, h: 0.42, w: 0.34, neck: 0.28, lean: 0.6, color: 0xd8cbb4, horns: 0.22 }, boar: { leg: 0.28, l: 1.1, h: 0.56, w: 0.42, neck: 0.05, lean: 1.3, color: 0x4a3c32 },
+  moose: { leg: 1.05, l: 1.8, h: 0.78, w: 0.6, neck: 0.5, lean: 0.9, color: 0x4d3828, horns: 0.85 }, cow: { leg: 0.62, l: 1.65, h: 0.72, w: 0.66, neck: 0.25, lean: 0.95, color: 0xe6ddcc, horns: 0.3 },
+  capybara: { leg: 0.2, l: 0.85, h: 0.46, w: 0.42, neck: 0.05, lean: 1.2, color: 0x8a5f3a }, guanaco: { leg: 0.75, l: 1.1, h: 0.45, w: 0.38, neck: 0.8, lean: 0.25, color: 0xc48a52, head: 0x6f665c },
+  camel: { leg: 1.15, l: 1.7, h: 0.72, w: 0.6, neck: 0.95, lean: 0.7, color: 0xc79a62, hump: true }, antelope: { leg: 0.72, l: 1.15, h: 0.48, w: 0.36, neck: 0.5, lean: 0.55, color: 0xb87a45, horns: 0.55 },
+};
 
 /** Everything on the road that isn't racing. Rebuilt after a rewind. */
 export class RoadProps {
@@ -23,7 +33,10 @@ export class RoadProps {
         this.group.add(made.mesh);
       });
     });
-    for (const p of race.surface.spills) this.group.add(this.spill(p));
+    for (const p of race.surface.spills) this.group.add(this.patch(p, p.sand ? { color: 0xe0c48c, roughness: 1, metalness: 0, opacity: 0.9 } : { color: 0x0c0a12, roughness: 0.12, metalness: 0.4, opacity: 0.82 }));
+    for (const p of race.surface.holes) {
+      this.group.add(this.patch({ s: p.s, d: p.d, ls: p.r * 1.35, ld: p.r * 1.35 }, { color: 0x8d8a82, roughness: 1, metalness: 0, opacity: 0.55 }), this.patch({ s: p.s, d: p.d, ls: p.r, ld: p.r }, { color: 0x08090a, roughness: 1, metalness: 0, opacity: 0.95 }, 0.04));
+    }
   }
 
   dispose() {
@@ -35,11 +48,11 @@ export class RoadProps {
     for (const { mesh, site: si, body, blink } of this.items) {
       const site = this.race.road.sites[si], b = site.bodies[body];
       mesh.visible = !b.gone;
-      const hop = b.dive > 0 && b.dive < 1 ? Math.sin(b.dive * Math.PI) * 0.9 : 0;
+      const beast = b.kind === 'animal', hop = b.dive > 0 && b.dive < 1 ? (beast ? Math.abs(Math.sin(b.dive * Math.PI * 3)) * 0.4 : Math.sin(b.dive * Math.PI) * 0.9) : 0;
       mesh.position.set(b.x, b.y + hop, b.z);
       // Divers end up face down in the ferns, unharmed and furious.
       mesh.rotation.set(0, -b.yaw, 0);
-      if (b.dive > 0) mesh.rotateX(Math.sign(b.lane) * b.dive * 1.35);
+      if (b.dive > 0 && !beast) mesh.rotateX(Math.sign(b.lane) * b.dive * 1.35);
       if (b.loose && (b.kind === 'cone' || b.kind === 'board')) mesh.rotateZ(1.4);
       blink?.forEach((m, k) => { m.emissiveIntensity = (b.kind === 'police' ? site.alert : true) && Math.sin(time * (b.kind === 'police' ? 16 : 7) + k * Math.PI) > 0 ? 6 : 0.1; });
     }
@@ -90,24 +103,39 @@ export class RoadProps {
       }
       case 'rock': { const r = b.length / 2; return { mesh: this.solid([[new THREE.IcosahedronGeometry(r * 1.12, 0).rotateX(n).scale(1, 0.85, 1).translate(0, r * 0.7, 0), 0x86817a]], 1) }; }
       case 'branch': return { mesh: this.solid([[new THREE.CylinderGeometry(0.09, 0.15, 2.9, 6).rotateX(Math.PI / 2).translate(0, 0.16, 0), 0x5a4636], [new THREE.CylinderGeometry(0.04, 0.07, 1.2, 5).rotateX(1).translate(0.3, 0.3, 0.5), 0x5a4636], ...[[0.35, 0.95], [-0.25, 1.25], [0.3, -0.2]].map(([x, z]): [THREE.BufferGeometry, number] => [new THREE.IcosahedronGeometry(0.42, 0).translate(x, 0.35, z), this.pal.leaves[0]])], 1) };
+      case 'animal': {
+        const a = BEASTS[this.race.country.animal], top = a.leg + a.h, shade = new THREE.Color(a.color).multiplyScalar(0.82 + ((n * 0.37) % 1) * 0.3).getHex(), face = a.head ?? shade;
+        const nx = a.l / 2 + Math.sin(a.lean) * a.neck, ny = top - 0.1 + Math.cos(a.lean) * a.neck, k = a.h * 0.55;
+        const parts: [THREE.BufferGeometry, number][] = [
+          [box(a.l, a.h, a.w, 0, a.leg + a.h / 2, 0), shade],
+          [new THREE.BoxGeometry(k * 0.75, a.neck + 0.25, k * 0.7).rotateZ(-a.lean).translate(a.l / 2 + Math.sin(a.lean) * a.neck * 0.45, top - 0.1 + Math.cos(a.lean) * a.neck * 0.45, 0), shade],
+          [box(k * 1.5, k * 0.8, k * 0.75, nx + k * 0.4, ny, 0), face],
+          ...[-1, 1].flatMap((x) => [-1, 1].map((z): [THREE.BufferGeometry, number] => [box(0.11, a.leg + 0.1, 0.11, x * a.l * 0.4, a.leg / 2, z * a.w * 0.34), a.head ?? shade])),
+        ];
+        if (a.hump) parts.push([new THREE.IcosahedronGeometry(0.42, 1).scale(1.1, 0.9, 0.8).translate(-0.05, top + 0.12, 0), shade]);
+        if (a.horns) for (const z of [-1, 1]) parts.push([new THREE.BoxGeometry(0.07, a.horns, 0.07).rotateX(z * 0.6).translate(nx, ny + a.horns * 0.55, z * (0.1 + a.horns * 0.25)), 0xd8cdb8]);
+        return { mesh: this.solid(parts, 1) };
+      }
       case 'cyclist': return { mesh: this.solid([...[-0.5, 0.5].map((x): [THREE.BufferGeometry, number] => [new THREE.TorusGeometry(0.33, 0.035, 5, 14).translate(x, 0.36, 0), 0x17181a]), [box(0.9, 0.06, 0.05, 0, 0.72, 0), 0x2f9ad0], [box(0.55, 0.3, 0.34, 0.05, 1.18, 0), 0xe6f03a], [box(0.2, 0.5, 0.26, -0.1, 0.85, 0), 0x23303c], [new THREE.IcosahedronGeometry(0.15, 1).translate(0.38, 1.45, 0), 0xf2f2f2]]) };
       case 'hiker': return { mesh: this.solid([[box(0.22, 0.75, 0.32, 0, 0.4, 0), 0x3b4652], [box(0.26, 0.6, 0.42, 0, 1.05, 0), [0xd8452e, 0x2f7fc0, 0xe0b020][n % 3]], [box(0.24, 0.5, 0.36, -0.24, 1.1, 0), 0x4b5a3a], [new THREE.IcosahedronGeometry(0.15, 1).translate(0, 1.52, 0), 0xe8c39e], [new THREE.CylinderGeometry(0.22, 0.22, 0.05, 10).translate(0, 1.63, 0), 0xc9b27a]]) };
     }
   }
 
-  private spill(p: { s: number; d: number; ls: number; ld: number }) {
+  /** A ragged ellipse lying on the road. */
+  private patch(p: { s: number; d: number; ls: number; ld: number }, look: { color: number; roughness: number; metalness: number; opacity: number }, lift = 0.03) {
     const { track } = this.race, pos: number[] = [], idx: number[] = [], N = 28;
     for (let i = 0; i <= N; i++) {
       const a = (i / N) * Math.PI * 2, k = i === N ? 0 : 0.88 + 0.08 * Math.sin(a * 3) + 0.05 * Math.sin(a * 5 + 1), q = i === N ? track.point(p.s, p.d) : track.point(p.s + Math.cos(a) * p.ls * k, p.d + Math.sin(a) * p.ld * k);
-      pos.push(q.x, q.y + 0.03, q.z);
+      pos.push(q.x, q.y + lift, q.z);
       if (i < N) idx.push(N, i, (i + 1) % N);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x0c0a12, roughness: 0.12, metalness: 0.4, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    m.renderOrder = 1;
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ ...look, transparent: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    m.renderOrder = lift > 0.03 ? 2 : 1;
+    m.receiveShadow = true;
     return m;
   }
 }

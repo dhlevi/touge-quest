@@ -7,12 +7,13 @@ import type { Direction, Track } from '../sim/track';
 import { label } from '../keys';
 import { h, svg } from './dom';
 import { openKeys } from './keyPanel';
-import { fogPaths, routePath } from './hud';
+import { COUNTRIES, countryOf, ROAD_NAME, type CountryId, type RoadKind } from '../sim/country';
+import { fogPaths, loosePaths, routePath } from './hud';
 import { fogOn } from '../sim/fog';
 
 export interface Setup {
   seed: string; length: number; direction: Direction;
-  weather: Weather; time: TimeOfDay; season: Season; fog: FogKind | 'none';
+  weather: Weather; time: TimeOfDay; season: Season; fog: FogKind | 'none'; country: CountryId; road: RoadKind; hazards: 'off' | 'some' | 'busy';
   carId: string; tyre: TyreId;
   rival: RivalId | 'none'; rivalCar: string;
   mode: 'drive' | 'watch';
@@ -22,7 +23,7 @@ export interface Setup {
   speedFx: 'full' | 'subtle' | 'off';
 }
 export const DEFAULT_SETUP: Setup = {
-  seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none',
+  seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none', country: 'japan', road: 'tarmac', hazards: 'off',
   carId: 'tanuki', tyre: 'street', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', driftAssist: 'on', racingLine: 'off',
   // Blur and shake can make people ill, so respect the system setting.
   speedFx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full',
@@ -82,6 +83,7 @@ export class Menu {
     const cold = (t: TyreId) => t === 'winter' || t === 'ice';
     if (patch.weather === 'snow' || patch.weather === 'ice') patch = { season: 'winter', tyre: patch.weather === 'ice' ? 'ice' : 'winter', ...patch };
     else if (patch.weather && cold(this.s.tyre)) patch = { tyre: 'street', ...patch };
+    if (patch.road && !cold(this.s.tyre) && patch.tyre === undefined && (patch.road === 'tarmac' ? this.s.tyre === 'gravel' : this.s.tyre !== 'gravel')) patch = { tyre: patch.road === 'tarmac' ? 'street' : 'gravel', ...patch };
     if (patch.season && patch.season !== 'winter' && (this.s.weather === 'snow' || this.s.weather === 'ice')) patch = { weather: 'dry', tyre: 'street', ...patch };
     Object.assign(this.s, patch);
     const focus = (document.activeElement as HTMLElement | null)?.dataset.key;
@@ -96,12 +98,12 @@ export class Menu {
   refresh() { this.build(); }
 
   showTrack(t: Track) {
-    const { d, at } = routePath(t, 132, 200), { fog, time, weather, season } = this.s;
-    const mist = fogPaths(t, fogOn(t, { weather, time, season, fog: fog === 'none' ? undefined : fog }), at);
+    const { d, at } = routePath(t, 132, 200), { fog, time, weather, season, country } = this.s;
+    const mist = fogPaths(t, fogOn(t, { weather, time, season, country, fog: fog === 'none' ? undefined : fog }), at);
     const hairpins = t.corners.filter((c) => c.kind === 'hairpin').length;
     const drop = Math.abs(t.y[0] - t.y[t.n - 1]);
     this.map.replaceChildren(
-      svg(`<svg viewBox="0 0 132 200" role="img" aria-label="Map of the pass">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/></svg>`),
+      svg(`<svg viewBox="0 0 132 200" role="img" aria-label="Map of the pass">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/>${loosePaths(t, at)}</svg>`),
       h('dl', {}, h('dt', {}, 'Corners'), h('dd', {}, String(t.corners.length)), h('dt', {}, 'Hairpins'), h('dd', {}, String(hairpins)), h('dt', {}, t.direction === 'downhill' ? 'Drop' : 'Climb'), h('dd', {}, `${drop.toFixed(0)} m`)));
   }
 
@@ -110,7 +112,7 @@ export class Menu {
   }
 
   private build() {
-    const s = this.s, id = passIdentity(s.seed);
+    const s = this.s, id = passIdentity(s.seed, s.country), land = countryOf(s.country), dust = land.dust;
     const seed = h('input', { value: s.seed, id: 'seed', spellcheck: 'false', autocomplete: 'off', maxlength: 24, 'data-key': 'seed', onchange: (e: Event) => this.set({ seed: (e.target as HTMLInputElement).value.trim() || randomSeed() }) });
     const car = CARS.find((c) => c.id === s.carId)!;
     const rivalOn = s.rival !== 'none';
@@ -119,14 +121,17 @@ export class Menu {
         h('header', {}, h('h1', {}, h('span', { class: 'kanji', lang: 'ja' }, '峠'), 'Touge Quest')),
         h('section', { class: 'pass' },
           h('div', { class: 'pass-head' },
-            svg(`<svg class="shield" viewBox="0 0 100 90" aria-hidden="true"><path d="M26 4h48q5 0 7.500 4l16 32q2.500 5 0 10l-16 32q-2.500 4-7.500 4H26q-5 0-7.500-4l-16-32q-2.500-5 0-10l16-32Q21 4 26 4z" fill="#1c4fa1" stroke="#fff" stroke-width="4"/><text x="50" y="30" lang="ja">県道</text><text x="50" y="66" class="num">${id.route}</text></svg>`),
-            h('div', {}, h('h2', {}, `${id.name} Pass`), h('div', { class: 'seed' }, h('label', { for: 'seed' }, 'Seed'), seed, h('button', { type: 'button', 'data-key': 'reroll', onclick: () => this.set({ seed: randomSeed() }) }, 'New road')))),
+            svg(`<svg class="shield" viewBox="0 0 100 90" aria-hidden="true"><path d="M26 4h48q5 0 7.500 4l16 32q2.500 5 0 10l-16 32q-2.500 4-7.500 4H26q-5 0-7.500-4l-16-32q-2.500-5 0-10l16-32Q21 4 26 4z" fill="${land.signs.shield}" stroke="#fff" stroke-width="4"/>${land.id === 'japan' ? '<text x="50" y="30" lang="ja">県道</text>' : ''}<text x="50" y="${land.id === 'japan' ? 66 : 58}" class="num">${id.route}</text></svg>`),
+            h('div', {}, h('h2', {}, land.id === 'japan' ? `${id.name} Pass` : id.name), h('div', { class: 'seed' }, h('label', { for: 'seed' }, 'Seed'), seed, h('button', { type: 'button', 'data-key': 'reroll', onclick: () => this.set({ seed: randomSeed() }) }, 'New road')))),
           h('div', { class: 'pass-body' }, this.map, h('div', { class: 'stack' },
+            this.choice('country', 'Country', Object.values(COUNTRIES).map((c) => [c.id, c.name])),
+            this.choice('road', 'Road', (Object.keys(ROAD_NAME) as RoadKind[]).map((r) => [r, ROAD_NAME[r]])),
             this.choice('direction', 'Direction', [['downhill', 'Downhill'], ['uphill', 'Uphill']]),
             this.choice('length', 'Distance', [[1300, 'Short'], [2200, 'Medium'], [3800, 'Long']]),
             this.choice('time', 'Time', [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']]),
             this.choice('weather', 'Weather', [['dry', 'Dry'], ['rain', 'Rain'], ['snow', 'Snow'], ['ice', 'Black ice']]),
-            this.choice('fog', 'Fog', [['none', 'None'], ['valley', 'In the valley'], ['bank', 'Half way'], ['cloud', 'On the top']]),
+            this.choice('fog', dust ? 'Dust' : 'Fog', [['none', 'None'], ['valley', 'In the valley'], ['bank', 'Half way'], ['cloud', 'On the top']]),
+            this.choice('hazards', 'Hazards', [['off', 'None'], ['some', 'Some'], ['busy', 'Lots']]),
             this.choice('season', 'Season', [['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']])))),
         h('section', {},
           h('h2', {}, 'Car'),

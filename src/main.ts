@@ -5,7 +5,10 @@ import './style.css';
 import { Audio } from './audio';
 import { Career, outcomeOf, venueOf, type Activity, type Report, type State as CareerState } from './career/career';
 import { damageOf, specOf } from './career/garage';
-import { conditionsOn } from './career/world';
+import { sensibleTyre } from './career/world';
+import { countryOf } from './sim/country';
+import { rollSites } from './sim/hazards';
+import { Rng } from './sim/rng';
 import { Input } from './input';
 import { CAMERA_MODES, SPEED_FX, View } from './render/view';
 import { RIVALS } from './sim/names';
@@ -22,7 +25,6 @@ import { DEFAULT_SETUP, drivingOptions, Menu, type Setup } from './ui/menu';
 import { results } from './ui/results';
 
 type State = 'menu' | 'racing' | 'paused' | 'results';
-const RIVAL_TYRES = { dry: 'street', rain: 'street', snow: 'winter', ice: 'ice' } as const;
 const STORE = 'touge-quest:setup', CAREER = 'touge-quest:career';
 
 function read<T>(key: string): T | null {
@@ -111,7 +113,7 @@ class Game {
   }
 
   private setUpCareer() {
-    this.show(newCareer((seed, starter) => { const c = Career.start(seed, starter); write(CAREER, c.s); this.openCareer(c); }, () => this.title()));
+    this.show(newCareer((seed, starter, country) => { const c = Career.start(seed, starter, country); write(CAREER, c.s); this.openCareer(c); }, () => this.title()));
   }
 
   private openCareer(c: Career) {
@@ -146,7 +148,7 @@ class Game {
     if (!car) return;
     const pass = s.region.passes[s.day % 5], key = [s.region.index, s.day, car.uid, damageOf(car).toFixed(2)].join();
     this.setScene(key, {
-      seed: pass.seed, length: pass.length, direction: 'downhill', conditions: conditionsOn(s.run, s.day, 'dusk'),
+      seed: pass.seed, length: pass.length, direction: 'downhill', road: pass.road ?? 'tarmac', conditions: c.conditions('dusk'),
       entries: [{ carId: car.carId, spec: specOf(car), tyre: car.fitted, condition: { damage: car.damage, lamps: car.lamps, wear: 0, handicap: 0 } }],
     });
   }
@@ -156,12 +158,13 @@ class Game {
   private quickConfig(): RaceConfig {
     const s = this.setup, rival = s.rival === 'none' ? null : RIVALS[s.rival];
     return {
-      seed: s.seed, length: s.length, direction: s.direction,
-      conditions: { weather: s.weather, time: s.time, season: s.season, ...(s.fog !== 'none' && { fog: s.fog }) }, crowd: 0.35,
+      seed: s.seed, length: s.length, direction: s.direction, road: s.road,
+      conditions: { country: s.country, weather: s.weather, time: s.time, season: s.season, ...(s.fog !== 'none' && { fog: s.fog }) }, crowd: 0.35, 
+      sites: s.hazards === 'off' ? [] : rollSites(new Rng(`${s.seed}:quick`), s.length, s.hazards === 'some' ? 0.3 : 0.9, { country: countryOf(s.country), road: s.road }),
       entries: [
         { carId: s.carId, tyre: s.tyre, driver: s.mode === 'watch' ? { name: 'Local hero', skill: 0.7, aggression: 0.6 } : undefined },
         // Rivals know what the weather is doing.
-        ...(rival ? [{ carId: s.rivalCar, tyre: RIVAL_TYRES[s.weather], driver: rival }] : []),
+        ...(rival ? [{ carId: s.rivalCar, tyre: sensibleTyre(s.weather, s.road), driver: rival }] : []),
       ],
     };
   }
@@ -326,7 +329,7 @@ class Game {
         this.view.afterStep(SIM_DT);
         // A shift request is an edge: only the first sub-step may see it.
         me.controls.shift = 0;
-        this.audio.update(this.race.entries[this.focus].car, this.config.conditions.weather === 'snow');
+        { const { car } = this.race.entries[this.focus]; this.audio.update(car, this.config.conditions.weather === 'snow' || this.race.surface.loose(car.proj.s) > 0.5); }
         this.acc -= SIM_DT;
       }
     }

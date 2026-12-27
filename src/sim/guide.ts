@@ -35,6 +35,7 @@ export function cornerWeight(track: Track, s: number): number {
 export class SpeedGuide {
   private plan!: Float64Array;
   private due = 0;
+  private grip?: Float64Array;
 
   constructor(private readonly line: RacingLine, private readonly car: Vehicle) {
     this.replan();
@@ -55,7 +56,7 @@ export class SpeedGuide {
     // Hot brakes mean braking earlier. Same fade curve as the vehicle model.
     const fade = Vehicle.brakeFade(Math.max(wheels[0].brakeTemp, wheels[1].brakeTemp));
     const water = this.line.waterLimit(surface, tyre, Math.max(...wheels.map((w) => w.wear)), 1.08);
-    this.plan = this.line.speedProfile(mu, 0.74 * fade, water);
+    this.plan = this.line.speedProfile(mu, 0.74 * fade, water, this.grip ??= this.line.gripAlong(surface, tyre));
   }
 
   private wheelGrip(i: number) {

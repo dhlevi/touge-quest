@@ -28,6 +28,8 @@ src/sim/      The game. Pure TypeScript, no DOM or Three.js, deterministic.
   hazards.ts    traffic, roadworks, debris, police and people
   replay.ts     recordings and rewinding
   conditions.ts weather, season, tyre compounds, puddles and ice patches
+  country.ts    fifteen countries: climate, driving side, signs, names, gravel, hazards. Colours are in render/palette.ts
+  crowd.ts      where people stand to watch
   fog.ts        where fog lies, how far you can see in it, how much it slows a driver
   cars.ts       car data
 src/career/   The roguelite around the races: days, money, reputation, garage, betting. Plain data and logic.
@@ -54,7 +56,7 @@ Rules worth keeping:
 | Drivetrain | Torque curve, gears, engine inertia, open to locked differentials, AWD centre coupling. Optional manual clutch with slip, stalling and clutch kicks |
 | Brakes | Bias, ABS, disc temperature, fade from 380 °C |
 | Surfaces | Dry, rain, snow with packed ice, black ice in patches on damp road |
-| Standing water | Puddle depth gives drag, cooling and an aquaplaning speed set by depth, tread and wear. AI drivers lift for puddles; better ones judge it better |
+| Standing water | Puddle depth gives drag, cooling and an hydroplaning speed set by depth, tread and wear. AI drivers lift for puddles; better ones judge it better |
 | Lying snow | Depth from ruts, drifts, edge banks and snowfall gives drag and less grip. Wheels pack it down, which helps the next car |
 | Damage | Per side. Front costs power, uneven sides bend the steering |
 | Headlights | Each lamp has its own health and fails before the bodywork does: cracked (dim, aimed wide), then dead. AI drivers slow down when they lose light |

@@ -1,6 +1,7 @@
 import { clamp, clamp01, G, smoothstep } from './math';
 import type { Rng } from './rng';
 import type { RoadSurface } from './conditions';
+import { ANIMAL_NAME, countryOf, type AnimalKind, type Country, type RoadKind } from './country';
 import { DS, type Track } from './track';
 
 /**
@@ -10,7 +11,7 @@ import { DS, type Track } from './track';
  * It owns the Bodies you can actually hit. Sites are plain data in the race config,
  * so the same night on the same pass always has the same ones.
  */
-export type SiteKind = 'traffic' | 'oncoming' | 'roadworks' | 'rocks' | 'branch' | 'spill' | 'police' | 'cyclist' | 'hiker';
+export type SiteKind = 'traffic' | 'oncoming' | 'roadworks' | 'rocks' | 'branch' | 'spill' | 'police' | 'cyclist' | 'hiker' | 'pothole' | 'sand' | 'animal';
 
 export interface SiteConfig {
   id: number;
@@ -23,13 +24,14 @@ export interface SiteConfig {
   variant: number;
 }
 
-export const SITE_NAME: Record<SiteKind, string> = {
+const SITE_NAME: Record<Exclude<SiteKind, 'animal'>, string> = {
   traffic: 'Slow traffic', oncoming: 'Oncoming traffic', roadworks: 'Roadworks', rocks: 'Rockfall', branch: 'Fallen branch',
-  spill: 'Oil on the road', police: 'Speed trap', cyclist: 'Cyclist', hiker: 'Hikers',
+  spill: 'Oil on the road', police: 'Speed trap', cyclist: 'Cyclist', hiker: 'Hikers', pothole: 'Potholes', sand: 'Sand on the road',
 };
+export const siteName = (kind: SiteKind, c: Country) => (kind === 'animal' ? ANIMAL_NAME[c.animal] : SITE_NAME[kind]);
 
-/** Decide what is out tonight. `busy` 0..1 scales how much. */
-export function rollSites(rng: Rng, length: number, busy: number): SiteConfig[] {
+/** Decide what is out tonight. `busy` 0..1 scales how much. `where` adds what that country is known for. */
+export function rollSites(rng: Rng, length: number, busy: number, where?: { country: Country; road: RoadKind }): SiteConfig[] {
   const out: SiteConfig[] = [];
   const add = (kind: SiteKind, at: number) => out.push({ id: out.length, kind, at, side: rng.sign() as -1 | 1, variant: rng.next() });
   // Fixed things are spread along the road, with room to recover between them.
@@ -39,15 +41,24 @@ export function rollSites(rng: Rng, length: number, busy: number): SiteConfig[] 
   for (let i = 0; i < n; i++) add(rng.pick(kinds.filter((k) => out.filter((o) => o.kind === k).length < 1 + Number(length > 2000))) ?? 'rocks', 0.1 + gap * (i + rng.range(0.2, 0.8)));
   const cars = Math.round((length / 1000) * 1.7 * busy + rng.next() * 0.7);
   for (let i = 0; i < cars; i++) add(rng.chance(0.5) ? 'traffic' : 'oncoming', rng.range(0.12, 0.95));
+  if (where) {
+    const { country: c, road } = where, km = length / 1000, some = (rate: number, most: number) => Math.min(most, Math.floor(rate * km * (0.6 + 0.9 * busy) + rng.next()));
+    const worn = c.potholes * (road === 'gravel' ? 1.7 : road === 'mixed' ? 1.3 : 1);
+    for (const [kind, n] of [['pothole', some(worn, 4)], ['animal', some(c.animals * 0.6, 2)], ['sand', some(c.sand, 4)]] as const) for (let i = 0; i < n; i++) add(kind, rng.range(0.08, 0.94));
+  }
   return out;
 }
 
-export type BodyKind = 'kei' | 'saloon' | 'lorry' | 'cone' | 'board' | 'digger' | 'rock' | 'branch' | 'police' | 'cyclist' | 'hiker';
+export type BodyKind = 'kei' | 'saloon' | 'lorry' | 'cone' | 'board' | 'digger' | 'rock' | 'branch' | 'police' | 'cyclist' | 'hiker' | 'animal';
+const BEAST: Record<AnimalKind, { length: number; width: number; mass: number }> = {
+  deer: { length: 1.6, width: 0.5, mass: 80 }, sheep: { length: 1.2, width: 0.5, mass: 70 }, goat: { length: 1.2, width: 0.45, mass: 50 }, boar: { length: 1.3, width: 0.5, mass: 90 }, moose: { length: 2.7, width: 0.8, mass: 420 }, cow: { length: 2.3, width: 0.75, mass: 500 },
+  capybara: { length: 1.1, width: 0.45, mass: 50 }, guanaco: { length: 1.8, width: 0.55, mass: 110 }, camel: { length: 2.8, width: 0.8, mass: 480 }, antelope: { length: 1.7, width: 0.5, mass: 120 },
+};
 const SIZE: Record<BodyKind, { length: number; width: number; mass: number }> = {
   kei: { length: 3.4, width: 1.48, mass: 780 }, saloon: { length: 4.5, width: 1.7, mass: 1300 }, lorry: { length: 6.2, width: 2.1, mass: 4200 },
   cone: { length: 0.45, width: 0.45, mass: 5 }, board: { length: 0.4, width: 1.6, mass: 35 }, digger: { length: 4.6, width: 2.2, mass: 9000 },
   rock: { length: 1, width: 1, mass: 330 }, branch: { length: 0.8, width: 2.6, mass: 70 }, police: { length: 4.6, width: 1.75, mass: 1450 },
-  cyclist: { length: 1.7, width: 0.5, mass: 80 }, hiker: { length: 0.5, width: 0.5, mass: 75 },
+  cyclist: { length: 1.7, width: 0.5, mass: 80 }, hiker: { length: 0.5, width: 0.5, mass: 75 }, animal: BEAST.deer,
 };
 
 /** Anything with mass that can be shoved about on the road. Vehicles are adapted to this for contact. */
@@ -93,7 +104,12 @@ export const TRAP_SPEED = 19.5;
 
 export class LiveRoad {
   readonly sites: Site[];
+  /** Which side the locals drive on: -1 left, 1 right. */
+  readonly keep: -1 | 1;
+  private country: Country;
   constructor(private track: Track, surface: RoadSurface, configs: readonly SiteConfig[]) {
+    this.country = countryOf(surface.conditions.country);
+    this.keep = this.country.keep === 'left' ? -1 : 1;
     this.sites = configs.map((c) => this.build(c, surface));
   }
 
@@ -102,7 +118,7 @@ export class LiveRoad {
     const s = track.startS + c.at * span, hw = track.halfWidth[clamp(Math.round(s / DS), 0, track.n - 1)];
     const site: Site = { config: c, id: c.id, kind: c.kind, s, bodies: [], closed: null, alert: false };
     const put = (kind: BodyKind, at: number, d: number, cruise = 0, turn = 0): Body => {
-      const p = track.point(at, d), { length, width, mass } = SIZE[kind];
+      const p = track.point(at, d), { length, width, mass } = kind === 'animal' ? BEAST[this.country.animal] : SIZE[kind];
       const b: Body = {
         kind, site, s: at, d, i: Math.round(at / DS), x: p.x, y: p.y, z: p.z, yaw: p.heading + (cruise < 0 ? Math.PI : 0) + turn, vx: 0, vz: 0, yawRate: 0,
         length, width, mass, inertia: (mass * (length * length + width * width)) / 12, cruise, lane: d, speed: cruise, loose: false, dive: 0, gone: false,
@@ -113,9 +129,8 @@ export class LiveRoad {
     const { side, variant } = c;
     switch (c.kind) {
       case 'traffic': case 'oncoming': {
-        // Japan drives on the left.
         const dir = c.kind === 'traffic' ? 1 : -1, kind = variant < 0.45 ? 'kei' : variant < 0.8 ? 'saloon' : 'lorry';
-        put(kind, s, -dir * hw * 0.5, dir * (kind === 'lorry' ? 7.5 : 9 + 4 * ((variant * 7) % 1)));
+        put(kind, s, this.keep * dir * hw * 0.5, dir * (kind === 'lorry' ? 7.5 : 9 + 4 * ((variant * 7) % 1)));
         break;
       }
       case 'roadworks': {
@@ -135,7 +150,18 @@ export class LiveRoad {
       case 'branch': put('branch', s, side * (hw - 1.4), 0, 0.3 * side); break;
       case 'spill': surface.spills.push({ s, d: side * hw * 0.4, ls: 7 + variant * 5, ld: 1.5 }); break;
       case 'police': put('police', s, side * (hw + 0.55), 0, side > 0 ? 0.12 : -0.12); break;
-      case 'cyclist': put('cyclist', s, -(hw - 0.45), 5.2); break;
+      case 'cyclist': put('cyclist', s, this.keep * (hw - 0.45), 5.2); break;
+      case 'pothole': {
+        const n = 2 + Math.floor(variant * 3.5);
+        for (let k = 0; k < n; k++) surface.holes.push({ s: s + k * 2.6 + ((variant * 17 + k * 0.61) % 1), d: side * hw * (0.2 + 0.6 * ((variant * 7 + k * 0.43) % 1)), r: 0.4 + 0.24 * ((variant * 11 + k * 0.29) % 1) });
+        break;
+      }
+      case 'sand': surface.spills.push({ s, d: side * hw * 0.35, ls: 8 + variant * 8, ld: hw * 0.62, sand: true }); break;
+      case 'animal': {
+        const small = BEAST[this.country.animal].mass < 100, n = small ? 2 + Math.floor(variant * 3) : 1 + Math.floor(variant * 2);
+        for (let k = 0; k < n; k++) put('animal', s + k * 2.4 + ((variant * 5 + k * 0.7) % 1), side * hw * (0.25 + 0.55 * ((variant * 9 + k * 0.37) % 1)), 0, side * (1.1 + k * 0.5));
+        break;
+      }
       case 'hiker': for (let k = 0; k < 2 + Math.floor(variant * 2); k++) put('hiker', s + k * 1.3, side * (hw + 0.35 + 0.25 * (k % 2)), side * 1.3); break;
     }
     return site;
@@ -145,7 +171,7 @@ export class LiveRoad {
   step(dt: number, racers: readonly Solid[]) {
     for (const site of this.sites) for (const b of site.bodies) {
       if (b.gone) continue;
-      if (b.loose) this.slide(b, dt); else if (b.kind === 'cyclist' || b.kind === 'hiker') this.person(b, dt, racers); else if (b.cruise) this.drive(b, dt, racers);
+      if (b.loose) this.slide(b, dt); else if (b.kind === 'cyclist' || b.kind === 'hiker' || b.kind === 'animal') this.person(b, dt, racers); else if (b.cruise) this.drive(b, dt, racers);
       if (b.cruise) site.s = b.s;
     }
   }
@@ -154,11 +180,12 @@ export class LiveRoad {
     const p = this.track.point(b.s, b.d);
     b.vx = Math.cos(p.heading) * b.speed; b.vz = Math.sin(p.heading) * b.speed;
     b.x = p.x; b.z = p.z; b.y = p.y; b.i = Math.round(b.s / DS);
+    if (b.kind === 'animal') { if (b.dive > 0) b.yaw = p.heading + (Math.sign(b.lane) * Math.PI) / 2; return; }
     b.yaw = p.heading + (b.cruise < 0 ? Math.PI : 0);
     if (b.s < 6 || b.s > this.track.length - 6) b.gone = true;
   }
 
-  /** Ordinary drivers: keep left, take corners gently, stop for whatever is in the way. */
+  /** Ordinary drivers: keep to their side, take corners gently, stop for whatever is in the way. */
   private drive(b: Body, dt: number, racers: readonly Solid[]) {
     const { track } = this, dir = Math.sign(b.cruise);
     const k = Math.abs(track.curvature[clamp(Math.round((b.s + dir * 12) / DS), 0, track.n - 1)]);

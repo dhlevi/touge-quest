@@ -60,11 +60,21 @@ interface Snapshot { step: number; time: number; phase: Race['phase']; entries: 
 /** Race fields that change as it runs, besides the cars and the road. */
 const REST = ['looked', 'notices', 'paper', 'scared', 'late', 'clear'];
 
+/** Was the player on the road and pointing roughly along it? */
+function settled(s: Snapshot): boolean {
+  const { car } = s.entries[0] as Race['entries'][number];
+  return Math.abs(car.driftAngle) < 0.45 && Math.abs(car.proj.d) < car.proj.halfWidth;
+}
+
 const EVERY = 60;
-const KEEP = 26;
+const KEEP = 36;
+/** How much further back to look for a moment when the car was under control, seconds. */
+const LOOK_BACK = 3;
 
 export class Rewinder {
   private snaps: Snapshot[] = [];
+  /** When the player's race ended, if it has. Rewinding counts from here, however long they watched the wreck. */
+  private lost: number | null = null;
   /** @param every steps between snapshots @param most how many to hold on to */
   constructor(private race: Race, private every = EVERY, private most = KEEP) {}
 
@@ -72,6 +82,15 @@ export class Rewinder {
 
   /** Call once per sim step, before it runs. */
   tick(step: number) {
+    if (Number.isFinite(this.most)) {
+      const me = this.race.entries[0];
+      if (!me.out) this.lost = null;
+      else {
+        // Nothing after this is worth going back to, and keeping it would push out what is.
+        this.lost ??= this.race.time;
+        return;
+      }
+    }
     // Playing a stretch again after jumping back: it is already here.
     if (step % this.every || (this.snaps.at(-1)?.step ?? -1) >= step) return;
     const { race } = this, keep = this.keep(), seen = new Map<object, unknown>();
@@ -83,13 +102,16 @@ export class Rewinder {
     if (this.snaps.length > this.most) this.snaps.shift();
   }
 
-  /** Put the race back by at least `seconds`. Returns the step to resume from, or null if there is no history. */
+  /** Put the race back by at least `seconds`, counted from leaving the road if that is what happened. Returns the step to resume from, or null if there is no history. */
   back(seconds: number): number | null {
-    const { race } = this, at = race.time - seconds;
+    const { race } = this, crashed = this.lost !== null, at = (this.lost ?? race.time) - seconds;
     while (this.snaps.length > 1 && this.snaps[this.snaps.length - 1].time > at) this.snaps.pop();
+    // Already sideways or on the verge by then: that is the same crash again.
+    if (crashed) while (this.snaps.length > 1 && this.snaps[this.snaps.length - 1].time > at - LOOK_BACK && !settled(this.snaps[this.snaps.length - 1])) this.snaps.pop();
     const s = this.snaps.pop();
     if (!s) return null;
     this.restore(s);
+    this.lost = null;
     return s.step;
   }
 

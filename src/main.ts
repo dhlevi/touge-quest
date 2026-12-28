@@ -32,6 +32,7 @@ import { DEFAULT_SETUP, drivingOptions, Menu, type Setup } from './ui/menu';
 import { averages, results, scoreText } from './ui/results';
 
 type State = 'menu' | 'racing' | 'paused' | 'results';
+const REWIND_HOLD = 3;
 const STORE = 'touge-quest:setup', CAREER = 'touge-quest:career', CAMERA = 'touge-quest:camera';
 
 function read<T>(key: string): T | null {
@@ -62,6 +63,8 @@ class Game {
   private rewinder: Rewinder | null = null;
   private rewindsLeft = 0;
   private wantReset = false;
+  /** Seconds the race is held still after a rewind, so there is time to get ready. */
+  private hold = 0;
   /** Set while watching a recording: where it is up to, and what to do afterwards. */
   private replaying: { rec: Recording; step: number; done: () => void; bar: ReplayBar; tape: Rewinder; speed: number; still: boolean; /** Step being wound to. */ goal: number | null } | null = null;
   /** Set while taking a picture of a paused race: puts everything back. */
@@ -288,7 +291,7 @@ class Game {
     this.view.load(this.race);
     this.view.line = atMost(this.setup.racingLine, this.lineCap);
     this.view.speedFx = SPEED_FX[this.setup.speedFx] ?? 1;
-    this.acc = 0; this.focus = 0; this.overFor = 0; this.countShown = 4;
+    this.acc = 0; this.focus = 0; this.overFor = 0; this.countShown = 4; this.hold = 0;
   }
 
   private changed() {
@@ -335,6 +338,8 @@ class Game {
     if (this.hud) this.hud.rewinds = this.rewindsLeft;
     race.notices.push({ time: race.time, text: 'Rewound', tone: 'good' });
     this.overFor = 0; this.acc = 0;
+    this.hold = REWIND_HOLD; this.countShown = REWIND_HOLD + 1;
+    this.audio.update(null, false);
     this.view.rewound();
   }
 
@@ -439,6 +444,13 @@ class Game {
   tick(dt: number) {
     const me = this.race.entries[0];
     if (this.state === 'racing' && !me.ai && !this.replaying) this.input.read(dt, me.controls);
+    if (this.state === 'racing' && this.hold > 0) {
+      // Nothing moves and nothing is recorded. The steering still follows the keys, ready to go.
+      this.hold = Math.max(0, this.hold - dt);
+      me.controls.shift = 0;
+      this.countdown();
+      return;
+    }
     const tape = this.state === 'racing' ? this.replaying : null;
     if (tape) {
       if (tape.goal !== null) this.wind(tape);
@@ -490,6 +502,13 @@ class Game {
     this.wantReset = false;
   }
 
+  /** Three, two, one after a rewind. */
+  private countdown() {
+    const n = Math.ceil(this.hold);
+    if (n < this.countShown) { this.countShown = n; this.audio.beep(n === 0); }
+    this.hud?.update(this.focus, n ? { text: String(n) } : null);
+  }
+
   private progress(dt: number) {
     const { race } = this, e = race.entries[this.focus], me = race.entries[0];
     let big: { text: string; tone?: string } | null = null;
@@ -539,6 +558,7 @@ class Game {
     if ((this.replaying && this.state === 'racing') || this.leavePhoto) this.operate(dt);
     this.tick(dt);
     this.view.orbit = this.state === 'menu';
+    this.view.held = this.hold > 0;
     this.view.inset = this.state === 'menu' && innerWidth > 900 ? (this.career ? 600 : 520) : 0;
     const tape = this.replaying, pace = this.state === 'paused' ? 0 : tape && this.state === 'racing' ? (tape.still ? 0 : tape.speed) : 1;
     this.view.render(dt * pace, this.acc / SIM_DT, this.focus, dt);

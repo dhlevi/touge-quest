@@ -102,7 +102,8 @@ Crowds never affect how anyone drives, and they jump clear of a car that leaves 
 
 **Drift points.** The crowd tips for them, and every 5,000 earns a rewind.
 
-**Rewinds.** Go back about 4 seconds, even off a cliff. Carry up to 5. Earned by drifting, safety gold and beating pros.
+**Rewinds.** Go back about 4 seconds, then a 3 second countdown. After a crash the 4 seconds count from leaving the
+road, however long you watched, and up to 3 more if you were already sliding by then. Carry up to 5. Earned by drifting, safety gold and beating pros.
 Rewinds and replays both rely on the sim being exactly repeatable (`sim/replay.ts`), and tests hold it to that.
 
 ## Later

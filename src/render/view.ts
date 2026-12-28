@@ -46,6 +46,8 @@ export class View {
   orbit = false;
   /** How much of the racing line to draw ahead of the followed car. */
   line: LineMode = 'off';
+  /** The race is being held still, so nothing should streak. */
+  held = false;
   /** 0..1, see SPEED_FX. */
   speedFx = 1;
   /** Pixels of the left edge covered by UI, so the subject sits in the clear part. */
@@ -194,7 +196,11 @@ export class View {
     this.world!.mendRails();
     this.lampSeen = race.entries.map((e) => [e.car.lampOutput(0), e.car.lampOutput(1)]);
     this.beforeStep();
-    this.shake = this.danger = 0;
+    this.shake = this.danger = this.surge = 0;
+    // Look the right way at once: there is only a moment to work out where you are.
+    const { car } = race.entries[this.shown];
+    this.camYaw = race.track.point(car.proj.s + 6 + car.speed * 0.7).heading;
+    this.target.set(car.x, car.y, car.z);
   }
 
   /** Call before each sim step so rendering can interpolate between the two most recent states. */
@@ -366,7 +372,7 @@ export class View {
   /** Tell the blur pass how far everything travels while the shutter is open. */
   private exposure(race: Race, focus: number) {
     const { u } = this.post, car = race.entries[focus].car;
-    const k = this.orbit || this.mode === 'free' ? 0 : this.speedFx * smoothstep(9, 30, car.speed);
+    const k = this.orbit || this.held || this.mode === 'free' ? 0 : this.speedFx * smoothstep(9, 30, car.speed);
     // Longer than a real shutter: from this height an honest one would barely show.
     const shutter = 0.036 * k * (car.tumble ? 0.5 : 1);
     u.move.value.set(car.vx, 0, car.vz).multiplyScalar(shutter);
@@ -526,7 +532,7 @@ export class View {
 
     // Buzz with speed, rattle on the shoulder, and shudder when arriving too fast for the corner.
     this.danger += ((tumbling ? 0 : this.guide.danger(focus)) - this.danger) * (1 - Math.exp(-dt * 6));
-    if (tumbling || fx === 0) return;
+    if (tumbling || fx === 0 || this.held) return;
     const rough = Math.abs(car.proj.d) > car.proj.halfWidth ? clamp01(speed / 14) : 0.4 * this.race!.surface.loose(car.proj.s) * clamp01(speed / 20);
     const buzz = fx * 0.35 * (0.05 * smoothstep(15, 36, speed) + 0.07 * this.danger * clamp01(speed / 16) + 0.07 * rough);
     const t = this.time;

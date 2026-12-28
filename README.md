@@ -1,11 +1,53 @@
-# Touge Quest
+# 峠 Touge Quest
 
-Top-down touge racing on generated mountain passes, with a four-wheel physics model underneath.
+**One mountain. One rival. No guardrail for the next forty metres.**
+
+### [▶ Play it in your browser](https://dhlevi.github.io/touge-quest/)
+
+Free, nothing to install. Needs a keyboard or a gamepad.
+
+![Two cars sliding down an autumn pass at dusk, tyres smoking](docs/images/drift.jpg)
+
+You have a cheap car, a little cash, and nobody knows your name. Every night somebody is waiting at the top of a mountain
+road for a race to the bottom. Win and your name gets around. Get it wrong and you are walking home.
+
+Touge Quest is a top-down street racing roguelite about reading a road you have never driven, on tyres you can't quite
+trust, against people who remember what you did to them last week.
+
+|  |  |
+|---|---|
+| ![A coast road above a blue bay](docs/images/coast.jpg) | ![Giraffes on a red gravel road](docs/images/kenya.jpg) |
+| ![Headlights on deep snow at night](docs/images/snow.jpg) | ![Two cars throwing up spray in the rain](docs/images/rain.jpg) |
+
+- **Every road is new.** Hairpins, esses, crests and cliff edges, generated from a seed. Down a mountain or along the sea, on
+  tarmac, gravel or a bit of both.
+- **27 countries**, each with its own seasons, landscape, signs, side of the road, and animals with no road sense. Take on
+  the monsoon in India, black ice in Sweden, blown sand in Egypt or kangaroos in Australia.
+- **Cars that behave like cars.** Weight shifts, tyres heat up and wear out, brakes fade, puddles float you off the line.
+  Drift because it is fast, or because people are watching.
+- **32 invented cars** inspired by Japan, Europe and America. Tune them, paint them, try not to wrap them round a tree.
+- **A career with teeth.** Race, bet, practise, scout the road ahead, or stay in bed with cracked ribs. Money, injuries and
+  damage all carry over. Lose your car without the cash for another and it is over.
+- **A reputation you earn.** Clean drivers get invited. Drifters draw crowds. Hit somebody and they will be looking for you.
+- **More than one way to win:** straight races, drift contests, rally stages and regularity rallies.
+- **Replays worth watching**, with trackside, circling and free cameras, slow motion, and a button to save the picture.
+
+|  |  |
+|---|---|
+| ![Trackside replay camera at sunset](docs/images/replay.jpg) | ![Choosing a race for tonight in career mode](docs/images/career.jpg) |
+
+---
+
+## Running it yourself
 
 ```sh
 npm install
 npm run dev      # then open the printed URL
 ```
+
+TypeScript and Three.js, with the driving physics written from scratch.
+
+## Controls
 
 | | Keyboard | Gamepad |
 |---|---|---|
@@ -33,9 +75,10 @@ The front wheels countersteer by themselves. Turn Drift assist off in the garage
 ## Career
 
 Start with a cheap car and a little money. Each day, pick one: race, practise, watch and bet, challenge the regional pro, or
-rest. Win reputation, beat the pro, move to the next region. Five regions make a legend. Leaving the road ends the race; the car is only lost if it is smashed beyond repair. Lose it without the
-money for another and it is over. Do a spotter run before a race to find out what is on the
-road tonight: slow enough to see, quick enough to finish. The game saves by itself, and leaving mid-race forfeits the stake.
+rest. Win reputation, beat the pro, move to the next region. Five regions make a legend. Leaving the road ends the race; the
+car is only lost if it is smashed beyond repair. Lose it without the money for another and it is over. Do a spotter run
+before a race to find out what is on the road tonight: slow enough to see, quick enough to finish. The game saves by itself,
+in your browser, and leaving mid-race forfeits the stake.
 
 How you drive becomes who you are. Clean drivers get invitations, drifters draw crowds, and people you hit remember it.
 Region > How you drive shows what you are known for, and the list of regulars shows who has a problem with you.

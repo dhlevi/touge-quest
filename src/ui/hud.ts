@@ -120,7 +120,7 @@ export class Hud {
     }
     const dist = c ? Math.max(0, c.start - v.proj.s) : 999;
     this.q.get('sign')!.classList.toggle('on', dist < 40 + v.speed * 5);
-    this.text('signDist', dist > 4 ? `${Math.round(dist / 10) * 10} m` : c?.kind === 'hairpin' ? 'hairpin' : 'now');
+    this.text('signDist', dist >= 5 ? `${Math.round(dist / 10) * 10} m` : c?.kind === 'hairpin' ? 'hairpin' : 'now');
 
     race.entries.forEach((o, i) => {
       const [x, y] = this.map.at(o.car.x, o.car.z), d = this.q.get('dots')!.querySelector(`.dot${i}`)!;

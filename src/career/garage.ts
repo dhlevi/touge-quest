@@ -1,6 +1,7 @@
 import { CARS, carById, type CarSpec } from '../sim/cars';
 import type { TyreId } from '../sim/conditions';
 import { clamp01, lerp } from '../sim/math';
+import type { Paint } from '../sim/paint';
 import type { Damage } from '../sim/vehicle';
 import { DEALER_LIMIT } from './balance';
 import type { Rng } from '../sim/rng';
@@ -56,6 +57,8 @@ export interface OwnedCar {
   /** Tyre sets owned, with wear 0..1 each. */
   tyres: Partial<Record<TyreId, number>>;
   fitted: TyreId;
+  /** Left out: as it left the factory. */
+  paint?: Paint;
   job: Job | null;
 }
 

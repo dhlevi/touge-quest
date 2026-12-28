@@ -140,6 +140,11 @@ export class AiDriver {
   private wobbleTimer = 0;
   private misjudge = 1;
   private lane: number | null = null;
+  /** Driving for points: hang the back out wherever the road bends. */
+  showing = false;
+  /** Never faster than this, when keeping to a schedule. */
+  cap = Infinity;
+  private flick = 0;
   private readonly dark: number;
   private readonly fog: FogBank | null;
 
@@ -220,6 +225,7 @@ export class AiDriver {
     if (this.dark > 0) target *= 1 - this.dark * 0.13 * (2 - car.lampOutput(0) - car.lampOutput(1));
     if (mood?.pace) target *= mood.pace;
     if (way) target = Math.min(target, way.speed);
+    target = Math.min(target, this.cap);
     if (finished) target = 0;
     const err = target - speed;
     const sliding = Math.max(0, Math.abs(car.driftAngle) - 0.12);
@@ -234,6 +240,7 @@ export class AiDriver {
     // Trail off the brakes when the car is already rotating.
     c.brake *= clamp(1 - sliding * 2, 0.2, 1);
     c.nitrous = racing && !finished && c.throttle > 0.9 && err > 5 && Math.abs(car.steerAngle) < 0.08;
+    if (this.showing && racing && !finished) this.slide(dt, car, eta, target);
     if (finished && speed < 1.5) { c.throttle = 0; c.brake = 0; c.handbrake = true; }
 
     // Going nowhere, or spun and pointing the wrong way: back up and try again.
@@ -248,6 +255,23 @@ export class AiDriver {
     }
     return c;
   }
+  /** Throw the car at a corner and hold it there. Better drivers hold more angle for longer. */
+  private slide(dt: number, car: Vehicle, eta: number, target: number) {
+    const c = this.controls, { skill } = this.profile, s = car.proj.s, v = car.speed, { track } = this.line;
+    const at = (x: number) => track.curvature[Math.min(track.n - 1, Math.max(0, Math.round((s + x) / 2)))];
+    const near = at(4 + v * 0.35), bend = Math.abs(near) > Math.abs(at(0)) ? near : at(0);
+    this.flick = Math.max(0, this.flick - dt);
+    if (Math.abs(bend) < 1 / 75 || v < 7.5 || Math.abs(car.proj.d) > track.halfWidth[car.proj.i] - 0.7) { this.flick = 0; c.handbrake = false; return; }
+    const dir = Math.sign(bend), angle = -car.driftAngle * dir, want = lerp(0.24, 0.42, skill);
+    if (angle < 0.14 && this.flick <= 0 && Math.sign(eta) === dir) this.flick = car.spec.drivetrain === 'RWD' ? 0.35 : 0.5;
+    c.handbrake = this.flick > 0 && angle < want * 0.8;
+    // Steering holds the angle; where the car is heading holds the road.
+    const heading = eta - car.driftAngle;
+    c.steer = clamp(dir * (want - angle) * 1.5 + heading * 2.6, -1, 1);
+    c.brake = v > target * (0.85 + 0.12) ? 0.35 : 0;
+    c.throttle = c.handbrake || c.brake ? 0 : clamp(0.55 + (target * 0.85 - v) * 0.2, car.spec.drivetrain === 'FWD' ? 0 : 0.2, 1);
+  }
+
   /** Old scores. The player is always the first entry. */
   private towardPlayer(car: Vehicle, them: Vehicle | undefined, s: number, speed: number): { lane?: number; pace?: number; push?: boolean } | null {
     const { grudge = 0, wary } = this.profile;

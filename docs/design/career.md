@@ -67,12 +67,20 @@ name follows how you drive now. Each has three levels, reached after roughly 3, 
 - **Menace:** calm drivers move over for you. Hotheads arrive already cross.
 - **Rocket:** challengers stake more.
 
+**Events.** About two nights in five offer one, at half the usual stake: drift, rally or regularity (`RaceMode` in `sim/race.ts`).
+In both rallies everyone sets off at once but alone: rivals are simulated on the same stage, unseen, with no contact. Rally roads
+are closed, so only potholes, sand and spills remain. Regularity is scored by the average error over three secret checks and
+the finish. Drift points only count on new road, so circling one hairpin earns nothing.
+
 **Leaving the road** ends the race. The car is only lost if it is at least 80% damaged when it stops (`BEYOND_REPAIR` in
 `sim/vehicle.ts`); otherwise it comes back with whatever it hit on the way down, to be repaired as usual.
 
 **Countries.** One is chosen at the start and lasts the run. Each has four quarters of its own (monsoon, dry season, high
 summer), pass types, names and hazards. All of it is data in `sim/country.ts`, so adding one is a single entry. The first pass
 in a region is always tarmac.
+
+**Coasts.** `coast.share` in `sim/country.ts` is how many passes run along the sea, or 75% if the region is named after one.
+Regions made before coasts existed keep the passes they had.
 
 **Pace.** Target days per region: 15, 20 to 30, 30 to 40, then 50 to 80 for each of the last two. Reputation sets the length, and
 a sponsor's cheque on arrival keeps money from being the wall. `npm run balance` prints days per region. A strong scripted
@@ -116,4 +124,6 @@ Rewinds and replays both rely on the sim being exactly repeatable (`sim/replay.t
 - Do grudges feel personal or just annoying? Is leaning on you at level 2 too much?
 - Does the blame for contact match what you saw?
 - Is fog tense or blind? Sight in the thick of it is one number in `sim/fog.ts` (20 to 29 m).
+- Are drift rivals beatable? Novices score about 700 points per km, the best about 1,400.
+- Is the regularity target speed right? Is seeing your average too easy?
 - Are rewinds too generous? Two to start, five at most.

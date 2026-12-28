@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, clamp01, lerp, smoothstep, wrapAngle } from '../sim/math';
-import type { Race } from '../sim/race';
+import type { Entry, Race } from '../sim/race';
 import { LAMP_OFFSET, type Vehicle } from '../sim/vehicle';
 import { CarModel } from './carModel';
 import { Crowd } from './crowd';
@@ -11,10 +11,20 @@ import { RoadProps } from './roadProps';
 import { SpeedBlur } from './speedBlur';
 import { SNOW_LIFT, World } from './world';
 
-export type CameraMode = 'follow' | 'fixed' | 'overhead';
+export type CameraMode = 'follow' | 'near' | 'low' | 'far' | 'fixed' | 'overhead' | 'trackside' | 'circle' | 'free';
+/** Angles for driving: how far from straight down, in radians, how far away in metres, and whether the view turns with the road. */
+const ANGLES: Partial<Record<CameraMode, { tilt: number; dist: number; turns: boolean }>> = {
+  follow: { tilt: 0.52, dist: 52, turns: true }, near: { tilt: 0.78, dist: 36, turns: true }, low: { tilt: 1.08, dist: 23, turns: true }, far: { tilt: 0.46, dist: 76, turns: true },
+  fixed: { tilt: 0.52, dist: 52, turns: false }, overhead: { tilt: 0.02, dist: 52, turns: true },
+};
+export const CAMERA_NAME: Record<CameraMode, string> = { follow: 'High chase', near: 'Close chase', low: 'Low chase', far: 'Far away', fixed: 'Fixed direction', overhead: 'Straight down', trackside: 'Trackside', circle: 'Circling', free: 'Free' };
+/** The player's own adjustment on top of an angle. */
+export const ZOOM = [0.5, 1.7] as const, TILT = [-0.5, 0.6] as const;
 /** How strongly speed is sold: 1 full, 0 off. */
 export const SPEED_FX = { full: 1, subtle: 0.45, off: 0 } as const;
-export const CAMERA_MODES: CameraMode[] = ['follow', 'fixed', 'overhead'];
+export const CAMERA_MODES: CameraMode[] = ['follow', 'near', 'low', 'far', 'fixed', 'overhead'];
+/** More to choose from when nobody has to steer. */
+export const REPLAY_CAMERAS: CameraMode[] = ['trackside', 'circle', ...CAMERA_MODES, 'free'];
 
 const BASE_FOV = 34;
 const HEADLIGHT = 560;
@@ -28,6 +38,10 @@ export class View {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 1, 700);
   mode: CameraMode = 'follow';
+  /** Distance multiplier and extra tilt chosen by the player. */
+  readonly tune = { zoom: 1, tilt: 0 };
+  private flying: { x: number; y: number; z: number; yaw: number; pitch: number; fov: number } | null = null;
+  private stand: { s: number; at: THREE.Vector3 } | null = null;
   /** Slow orbit round the first car, for the garage. */
   orbit = false;
   /** How much of the racing line to draw ahead of the followed car. */
@@ -41,6 +55,8 @@ export class View {
   private world: World | null = null;
   private pal!: Palette;
   private models: CarModel[] = [];
+  /** The car being followed. On a rally stage it is the only one there. */
+  private shown = 0;
   private prev: Pose[] = [];
   private skids!: SkidMarks;
   private smoke!: Particles;
@@ -100,13 +116,13 @@ export class View {
     }
     this.scene.clear();
     this.race = race;
-    const pal = (this.pal = paletteFor(race.config.conditions));
+    const pal = (this.pal = paletteFor(race.config.conditions, race.config.coast));
     this.scene.background = new THREE.Color(pal.sky);
     this.scene.fog = new THREE.Fog(pal.sky, pal.fogNear, pal.fogFar);
     const { u } = this.post, { fog } = race;
     if (fog) { u.fog.value.set(fog.bottom, fog.top, fog.edge, fog.deep); u.fogColor.value.set(pal.mist); } else u.fog.value.set(0, 0, 1, 0);
     this.world = new World(race.track, race.surface, pal);
-    this.models = race.entries.map((e) => this.model(e.car));
+    this.models = race.entries.map((e) => this.model(e));
     this.props = new RoadProps(race, pal);
     this.crowd = new Crowd(race);
     if (this.crowd.mesh) this.scene.add(this.crowd.mesh);
@@ -153,14 +169,15 @@ export class View {
     const f = race.entries[0].car;
     this.target.set(f.x, f.y, f.z);
     this.camYaw = f.yaw;
+    this.flying = this.stand = null;
     this.zoom = 1;
     this.surge = this.danger = 0;
     this.resize();
   }
 
   /** Cars turn up wearing whatever happened to them last time. */
-  private model({ damage: d, spec }: Vehicle): CarModel {
-    const m = new CarModel(spec, this.pal.dark), L = spec.length / 2, W = spec.width / 2;
+  private model({ car: { damage: d, spec }, paint }: Entry): CarModel {
+    const m = new CarModel(spec, this.pal.dark, paint), L = spec.length / 2, W = spec.width / 2;
     for (const [amt, x, y] of [[d.front, L, W * 0.7], [d.front, L, -W * 0.7], [d.rear, -L, W * 0.7], [d.rear, -L, -W * 0.7], [d.left, L * 0.4, -W], [d.right, L * 0.4, W]] as const) if (amt > 0.04) m.dent(x, y, 2 + amt * 13);
     return m;
   }
@@ -169,7 +186,7 @@ export class View {
   rewound() {
     const race = this.race!;
     this.models.forEach((m) => { this.scene.remove(m.root); m.dispose(); });
-    this.models = race.entries.map((e) => this.model(e.car));
+    this.models = race.entries.map((e) => this.model(e));
     this.scene.remove(this.props.group);
     this.props.dispose();
     this.props = new RoadProps(race, this.pal);
@@ -195,6 +212,7 @@ export class View {
     const rubber = loose ? new THREE.Color(0x77838c) : new THREE.Color(0x0b0b0c);
     const earth = new THREE.Color(this.pal.loose).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(light), scuff = new THREE.Color(this.pal.loose).multiplyScalar(0.5);
     race.entries.forEach((e, ei) => {
+      if (race.solo && ei !== this.shown) return;
       const dirt = loose ? 0 : surface.loose(e.car.proj.s), dusty = dirt > 0.5 && weather !== 'rain';
       const v = e.car, cos = Math.cos(v.yaw), sin = Math.sin(v.yaw);
       v.wheels.forEach((w, k) => {
@@ -251,9 +269,14 @@ export class View {
   }
 
   private impact(v: Vehicle, model: CarModel, hit: Vehicle['impacts'][number], light: number) {
-    const spark = new THREE.Color(0xffb347), body = new THREE.Color(v.spec.color), steel = new THREE.Color(0xc9cecd);
+    const spark = new THREE.Color(0xffb347), body = new THREE.Color(model.color), steel = new THREE.Color(0xc9cecd);
     if (hit.kind === 'hole') {
       this.shake = Math.min(1.6, this.shake + hit.speed * 0.22);
+      return;
+    }
+    if (v.tumble?.sunk) {
+      const foam = new THREE.Color(0xf2f8fa).multiplyScalar(light);
+      for (let i = 0; i < Math.min(60, 12 + hit.speed * 5); i++) this.smoke.emit(hit.x + rnd(1.6), hit.y + 0.2, hit.z + rnd(1.6), rnd(4), 3 + Math.random() * 8, rnd(4), { life: 0.7 + Math.random() * 0.8, size: 0.5, grow: 1.6, alpha: 0.75, color: foam, gravity: 12 });
       return;
     }
     model.dent(hit.bx, hit.by, hit.speed * (hit.kind === 'ground' ? 0.8 : 0.9));
@@ -274,11 +297,13 @@ export class View {
   }
 
   /** @param alpha fraction of a sim step to interpolate; @param focus index of the car to follow */
-  render(dt: number, alpha: number, focus: number) {
+  render(dt: number, alpha: number, focus: number, real = dt) {
     const race = this.race;
     if (!race || !this.world) return;
     this.time += dt;
+    this.shown = focus;
     const poses = race.entries.map((e, i) => {
+      this.models[i].root.visible = !race.solo || i === focus;
       const a = this.prev[i], b = pose(e.car);
       const p = { x: lerp(a.x, b.x, alpha), y: lerp(a.y, b.y, alpha), z: lerp(a.z, b.z, alpha), yaw: a.yaw + wrapAngle(b.yaw - a.yaw) * alpha };
       this.models[i].update(e.car, p.x, p.y, p.z, p.yaw);
@@ -286,15 +311,19 @@ export class View {
     });
     this.smoke.update(dt); this.sparks.update(dt); this.debris.update(dt);
     const car = race.entries[focus].car, p = poses[focus];
-    this.moveCamera(dt, car, p, focus);
+    if (this.mode === 'free' && !this.orbit) this.fly();
+    else if ((this.mode === 'trackside' || this.mode === 'circle') && !this.orbit) this.film(real, car, p);
+    else this.moveCamera(dt, car, p, focus);
     this.guide.update(dt, focus, this.orbit ? 'off' : this.line);
     this.weather.update(this.time, this.target);
+    this.world.update(this.time);
     this.props.update(this.time);
     this.crowd.update(this.time, dt, (x, y, z) => this.sparks.emit(x, y, z, 0, 0, 0, { life: 0.09, size: 1.1, grow: 4, alpha: 0.95, color: new THREE.Color(0xffffff) }));
 
     const nearest = this.nearest(race, focus);
     for (const { spot, car: which, lamp } of this.heads) {
       const i = nearest[which];
+      if (i === undefined) { spot.intensity = 0; continue; }
       const v = race.entries[i].car, m = this.models[i].root;
       const fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(m.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.quaternion);
       const right = new THREE.Vector3(0, 0, lamp ? 1 : -1).applyQuaternion(m.quaternion);
@@ -329,6 +358,7 @@ export class View {
 
   /** Entry indexes by distance from the followed car, which comes first. */
   private nearest(race: Race, focus: number): number[] {
+    if (race.solo) return [focus];
     const f = race.entries[focus].car, d = race.entries.map((e, i) => (i === focus ? -1 : (e.car.x - f.x) ** 2 + (e.car.z - f.z) ** 2));
     return d.map((_, i) => i).sort((a, b) => d[a] - d[b]);
   }
@@ -336,11 +366,11 @@ export class View {
   /** Tell the blur pass how far everything travels while the shutter is open. */
   private exposure(race: Race, focus: number) {
     const { u } = this.post, car = race.entries[focus].car;
-    const k = this.orbit ? 0 : this.speedFx * smoothstep(9, 30, car.speed);
+    const k = this.orbit || this.mode === 'free' ? 0 : this.speedFx * smoothstep(9, 30, car.speed);
     // Longer than a real shutter: from this height an honest one would barely show.
     const shutter = 0.036 * k * (car.tumble ? 0.5 : 1);
     u.move.value.set(car.vx, 0, car.vz).multiplyScalar(shutter);
-    u.vignette.value = this.orbit ? 0 : this.speedFx * (0.3 * k + 0.32 * this.danger);
+    u.vignette.value = this.orbit || !ANGLES[this.mode] ? 0 : this.speedFx * (0.3 * k + 0.32 * this.danger);
     const nearest = this.nearest(race, focus);
     u.carHalf.value.forEach((half, slot) => {
       const i = nearest[slot], e = race.entries[i];
@@ -351,6 +381,98 @@ export class View {
       u.carInv.value[slot].copy(root.matrixWorld).invert();
       u.carMove.value[slot].set(e.car.vx, 0, e.car.vz).multiplyScalar(shutter);
     });
+  }
+
+  // --- Cameras for replays and pictures ----------------------------------------------
+
+  private lens(fov: number) {
+    const cam = this.camera;
+    if (cam.view) cam.clearViewOffset();
+    if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); this.sizeSprites(); }
+    cam.up.set(0, 1, 0);
+    this.haze(0);
+  }
+  /** Push the haze back when the camera is far away, so the road stays clear. */
+  private haze(extra: number) {
+    const f = this.scene.fog as THREE.Fog;
+    f.near = this.pal.fogNear + extra; f.far = this.pal.fogFar + extra;
+  }
+  private overGround(x: number, y: number, z: number, gap: number) {
+    const { track } = this.race!, q = track.locate(x, z);
+    return Math.max(y, (Math.abs(q.d) <= q.edge ? q.y : Math.max(track.sea ? 0 : -1e9, track.terrainHeight(x, z))) + gap);
+  }
+
+  /** Somebody with a tripod beside the road, or circling the car. */
+  private film(dt: number, car: Vehicle, p: Pose) {
+    const { track } = this.race!, cam = this.camera, { zoom, tilt } = this.tune;
+    this.target.set(p.x, p.y + 0.6, p.z);
+    if (this.mode === 'circle') {
+      this.camYaw += dt * 0.35;
+      const r = 9.5 * zoom, up = clamp(0.5 - tilt * 0.7, 0.12, 1.2);
+      this.lens(38);
+      const x = p.x + Math.cos(this.camYaw) * Math.cos(up) * r, z = p.z + Math.sin(this.camYaw) * Math.cos(up) * r;
+      cam.position.set(x, this.overGround(x, p.y + Math.sin(up) * r, z, 1.2), z);
+      cam.lookAt(this.target);
+      return;
+    }
+    const GAP = 85, s = Math.round((car.proj.s - 8) / GAP) * GAP + 22;
+    if (!this.stand || this.stand.s !== s) {
+      const i = clamp(Math.round(s / 2), 0, track.n - 1), bend = track.curvature[i];
+      // Outside of the corner, where the car comes towards you. By the sea on a straight, look inland-out.
+      const side = Math.abs(bend) > 0.004 ? -Math.sign(bend) : track.sea ? -track.sea : i % 2 ? 1 : -1;
+      const at = track.point(i * 2, side * (track.halfWidth[i] + 3.2));
+      this.stand = { s, at: new THREE.Vector3(at.x, this.overGround(at.x, at.y + 4.6, at.z, 2.5), at.z) };
+    }
+    cam.position.copy(this.stand.at);
+    // Zoom in on the far side of the stretch, pull wide as it comes past.
+    const away = cam.position.distanceTo(this.target);
+    this.lens(clamp((2 * Math.atan((9.5 * zoom) / Math.max(6, away)) * 180) / Math.PI, 9, 68));
+    cam.lookAt(this.target);
+  }
+
+  /** Let go of the car and leave the camera where it is. */
+  startFlying() {
+    const cam = this.camera, d = cam.getWorldDirection(new THREE.Vector3());
+    // Coming from high above, drop to somewhere with a view.
+    const pitch = Math.max(-1.1, Math.asin(clamp(d.y, -1, 1))), yaw = Math.hypot(d.x, d.z) < 0.05 ? this.camYaw : Math.atan2(d.z, d.x), away = Math.min(38, cam.position.distanceTo(this.target));
+    const x = this.target.x - Math.cos(yaw) * Math.cos(pitch) * away, z = this.target.z - Math.sin(yaw) * Math.cos(pitch) * away;
+    this.flying = { x, y: this.overGround(x, this.target.y - Math.sin(pitch) * away, z, 1), z, yaw, pitch, fov: 40 };
+    this.mode = 'free';
+  }
+  /** Metres along the view, sideways and up. */
+  move(along: number, side: number, up: number) {
+    const f = this.flying;
+    if (!f) return;
+    f.x += Math.cos(f.yaw) * along - Math.sin(f.yaw) * side;
+    f.z += Math.sin(f.yaw) * along + Math.cos(f.yaw) * side;
+    f.y = clamp(this.overGround(f.x, f.y + Math.sin(f.pitch) * along + up, f.z, 0.7), -20, 400);
+  }
+  turn(yaw: number, pitch: number) {
+    if (!this.flying) return;
+    this.flying.yaw += yaw;
+    this.flying.pitch = clamp(this.flying.pitch + pitch, -1.5, 1.2);
+  }
+  /** Zoom by a factor, on whatever camera is in use. */
+  zoomBy(k: number) {
+    if (this.mode === 'free' && this.flying) this.flying.fov = clamp(this.flying.fov * k, 8, 80);
+    else this.tune.zoom = clamp(this.tune.zoom * k, ZOOM[0], ZOOM[1]);
+  }
+  tiltBy(a: number) { if (this.mode === 'free') this.turn(0, a); else this.tune.tilt = clamp(this.tune.tilt + a, TILT[0], TILT[1]); }
+
+  private fly() {
+    if (!this.flying) this.startFlying();
+    const f = this.flying!, cam = this.camera, d = new THREE.Vector3(Math.cos(f.yaw) * Math.cos(f.pitch), Math.sin(f.pitch), Math.sin(f.yaw) * Math.cos(f.pitch));
+    this.lens(f.fov);
+    cam.position.set(f.x, f.y, f.z);
+    // Shadows are only drawn near this point.
+    this.target.copy(cam.position).addScaledVector(d, 30);
+    cam.lookAt(this.target);
+  }
+
+  /** What is on the canvas, as a PNG. */
+  picture(): Promise<Blob | null> {
+    this.post.render(this.renderer, this.scene, this.camera);
+    return new Promise((r) => this.renderer.domElement.toBlob(r, 'image/png'));
   }
 
   private moveCamera(dt: number, car: Vehicle, p: Pose, focus = 0) {
@@ -368,9 +490,10 @@ export class View {
       cam.lookAt(this.target);
       return;
     }
+    const angle = ANGLES[this.mode] ?? ANGLES.follow!;
     const speed = car.speed, tumbling = car.tumble !== null;
     // Look where the car is going, not where it is pointing: that is what makes a drift readable.
-    const look = tumbling ? 0.1 : lerp(0.5, 0.34, fx * smoothstep(12, 32, speed));
+    const look = tumbling ? 0.1 : lerp(0.5, 0.34, fx * smoothstep(12, 32, speed)) * clamp((angle.dist * this.tune.zoom) / 52, 0.25, 1);
     // Brake and the car surges up the screen; accelerate and it squats back.
     this.surge += ((tumbling ? 0 : clamp(car.ax, -11, 7)) - this.surge) * (1 - Math.exp(-dt * 5));
     const lurch = this.surge * 0.26 * fx;
@@ -378,25 +501,28 @@ export class View {
     const far = this.target.distanceTo(want) > 60;
     this.target.lerp(want, far ? 1 : 1 - Math.exp(-dt * 7));
     const ahead = this.race!.track.point(car.proj.s + 6 + speed * 0.7).heading;
-    if (this.mode !== 'fixed' && !tumbling) this.camYaw += wrapAngle(ahead - this.camYaw) * (1 - Math.exp(-dt * 2.2));
-    const yaw = this.mode === 'fixed' ? 0 : this.camYaw;
+    if (angle.turns && !tumbling) this.camYaw += wrapAngle(ahead - this.camYaw) * (1 - Math.exp(-dt * 2.2));
+    const yaw = angle.turns ? this.camYaw : 0;
     const pace = smoothstep(4, 32, speed);
     const zoomWant = tumbling ? 0.62 : lerp(0.8, lerp(1.18, 1.08, fx), pace);
     this.zoom += (zoomWant - this.zoom) * (1 - Math.exp(-dt * 1.4));
     // Portrait and narrow windows need more height to see the same road.
     // A wider lens from closer in frames the same road, but everything tall sweeps past much faster.
     setFov(tumbling ? cam.fov : lerp(BASE_FOV, lerp(BASE_FOV, 50, fx), pace));
-    const dist = ((52 * Math.tan((BASE_FOV * Math.PI) / 360)) / Math.tan((cam.fov * Math.PI) / 360)) * this.zoom * clamp(1.15 / cam.aspect, 1, 1.9);
-    const tilt = this.mode === 'overhead' ? 0.02 : 0.52 + 0.09 * pace * fx;
+    const dist = this.tune.zoom * ((angle.dist * Math.tan((BASE_FOV * Math.PI) / 360)) / Math.tan((cam.fov * Math.PI) / 360)) * this.zoom * clamp(1.15 / cam.aspect, 1, 1.9);
+    const tilt = clamp(angle.tilt + this.tune.tilt + (angle.tilt < 0.1 ? 0 : 0.09 * pace * fx), 0.02, 1.32);
+    // From low down, look past the car at what is coming.
+    const past = tumbling ? 0 : smoothstep(0.65, 1.2, tilt) * dist * 0.22;
+    this.haze(Math.max(0, Math.min(dist, 160) - 60));
     this.shake *= Math.exp(-dt * 6);
     const s = this.shake * 0.55;
     cam.position.set(
       this.target.x - Math.cos(yaw) * Math.sin(tilt) * dist + rnd(s),
-      this.target.y + Math.cos(tilt) * dist + rnd(s),
+      tilt > 0.7 ? this.overGround(this.target.x - Math.cos(yaw) * Math.sin(tilt) * dist, this.target.y + Math.cos(tilt) * dist, this.target.z - Math.sin(yaw) * Math.sin(tilt) * dist, 3) + rnd(s) : this.target.y + Math.cos(tilt) * dist + rnd(s),
       this.target.z - Math.sin(yaw) * Math.sin(tilt) * dist + rnd(s),
     );
     cam.up.set(Math.cos(yaw), 0, Math.sin(yaw));
-    cam.lookAt(this.target);
+    cam.lookAt(this.target.x + Math.cos(yaw) * past, this.target.y, this.target.z + Math.sin(yaw) * past);
 
     // Buzz with speed, rattle on the shoulder, and shudder when arriving too fast for the corner.
     this.danger += ((tumbling ? 0 : this.guide.danger(focus)) - this.danger) * (1 - Math.exp(-dt * 6));

@@ -3,8 +3,8 @@
 export const ACTIONS = {
   throttle: ['Throttle', ['ArrowUp', 'KeyW']], brake: ['Brake and reverse', ['ArrowDown', 'KeyS']], left: ['Steer left', ['ArrowLeft', 'KeyA']], right: ['Steer right', ['ArrowRight', 'KeyD']],
   handbrake: ['Handbrake', ['Space']], shiftUp: ['Shift up', ['KeyE']], shiftDown: ['Shift down', ['KeyQ']], clutch: ['Clutch (hold)', ['ShiftLeft', 'ShiftRight']], nitrous: ['Nitrous', ['KeyF']],
-  rewind: ['Rewind', ['KeyZ']], recover: ['Reset to road', ['KeyR']], line: ['Racing line', ['KeyL']], camera: ['Camera', ['KeyC']], watch: ['Switch car when watching', ['KeyV']],
-  pause: ['Pause', ['Escape', 'KeyP']], mute: ['Mute', ['KeyM']],
+  rewind: ['Rewind', ['KeyZ']], recover: ['Reset to road', ['KeyR']], line: ['Racing line', ['KeyL']], camera: ['Camera angle', ['KeyC']], zoomIn: ['Camera closer', ['Equal', 'NumpadAdd']], zoomOut: ['Camera further away', ['Minus', 'NumpadSubtract']], tiltUp: ['Camera higher', ['BracketRight']], tiltDown: ['Camera lower', ['BracketLeft']], watch: ['Switch car when watching', ['KeyV']],
+  photo: ['Hide everything, in replays', ['KeyH']], pause: ['Pause', ['Escape', 'KeyP']], mute: ['Mute', ['KeyM']],
 } as const satisfies Record<string, readonly [string, readonly string[]]>;
 export type Action = keyof typeof ACTIONS;
 

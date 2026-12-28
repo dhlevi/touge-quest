@@ -1,11 +1,13 @@
 import { carById, type CarSpec } from './cars';
 import { RoadSurface, TYRES, type Conditions, type TyreId } from './conditions';
-import { AiDriver, RacingLine, type DriverProfile } from './driver';
+import { AiDriver, estimateTime, RacingLine, type DriverProfile } from './driver';
 import { CROWD_BONUS, placeCrowd, type Stand } from './crowd';
 import { ANIMAL_NAME, countryOf, speedText, type Country, type RoadKind } from './country';
 import { fogOn, type FogBank } from './fog';
 import { contact, clarity, LiveRoad, LOOK_TIME, sightRange, TRAP_SPEED, type SiteConfig, type Solid } from './hazards';
 import { clamp } from './math';
+import { Rng } from './rng';
+import type { Paint } from './paint';
 import { Track, type Direction } from './track';
 import { neutral, Vehicle, type Controls, type Damage } from './vehicle';
 
@@ -14,6 +16,14 @@ export const SIM_DT = 1 / 120;
 const COUNTDOWN = 3;
 /** Seconds added for being put back on the road. */
 export const RECOVERY_PENALTY = 5;
+
+/**
+ * What wins. race: first across the line. drift: most points, and you have to finish.
+ * rally: everyone drives the pass alone, fastest time. regularity: alone, closest to a target average speed.
+ */
+export type RaceMode = 'race' | 'drift' | 'rally' | 'regularity';
+/** Seconds of driving the wrong way before you are thrown out. */
+export const WRONG_WAY_LIMIT = 4;
 
 export interface EntryConfig {
   carId: string;
@@ -24,6 +34,7 @@ export interface EntryConfig {
   spec?: CarSpec;
   /** What the car and driver bring with them from last time. */
   condition?: { damage: Damage; lamps: [number, number]; wear: number; handicap: number };
+  paint?: Paint;
   /** Starting position, 0 at the front. Defaults to the order of entry. */
   slot?: number;
 }
@@ -33,6 +44,8 @@ export interface RaceConfig {
   direction: Direction;
   /** What the pass is surfaced with. Left out: perfectly smooth tarmac. */
   road?: RoadKind;
+  /** Runs along a shore. */
+  coast?: boolean;
   conditions: Conditions;
   entries: EntryConfig[];
   /** What else is on the road tonight. */
@@ -43,7 +56,8 @@ export interface RaceConfig {
   limit?: number;
   /** How big a draw tonight is, 0..1. */
   crowd?: number;
-  /** Safety touge: average speed to hold, m/s. */
+  mode?: RaceMode;
+  /** Average speed to hold, m/s, in a safety touge or a regularity rally. */
   target?: number;
 }
 
@@ -81,6 +95,12 @@ export interface Entry {
   /** Furthest point reached, and how long since it last improved. */
   best: number;
   stalled: number;
+  /** Seconds spent going the wrong way, and why they were thrown out, if they were. */
+  wrong: number;
+  dq: string | null;
+  /** Time at each check: splits in a rally, secret checks in a regularity. */
+  checks: number[];
+  paint?: Paint;
 }
 
 export type Phase = 'countdown' | 'racing' | 'over';
@@ -108,8 +128,15 @@ export class Race {
   phase: Phase = 'countdown';
   /** The evening ran out before the player reached the end. */
   late = false;
+  readonly mode: RaceMode;
+  /** Nobody else on the road: rivals are running the same stage, but not in your world. */
+  readonly solo: boolean;
+  /** Where times are taken along the pass, the last being the finish. */
+  readonly checkpoints: number[];
 
   constructor(readonly config: RaceConfig) {
+    this.mode = config.mode ?? 'race';
+    this.solo = this.mode === 'rally' || this.mode === 'regularity';
     this.track = new Track(config);
     this.surface = new RoadSurface(config.conditions, config.seed, this.track);
     this.country = countryOf(config.conditions.country);
@@ -118,13 +145,15 @@ export class Race {
     this.stands = placeCrowd(this.track, config.crowd ?? 0);
     this.line = new RacingLine(this.track);
     for (const id of config.known ?? []) this.looked[id] = LOOK_TIME;
-    if (config.target) this.paper = { sector: 0, since: 0, points: 0, most: Math.floor((this.track.finishS - this.track.startS) / SECTOR) * 10, last: null };
+    const { startS, finishS } = this.track, secret = new Rng(`${config.seed}:checks:${config.target ?? 0}`);
+    this.checkpoints = !this.solo ? [] : (this.mode === 'rally' ? [0.2, 0.4, 0.6, 0.8] : [0.22, 0.45, 0.7].map((x) => x + secret.range(-0.08, 0.12))).concat(1).map((x) => startS + (finishS - startS) * x);
+    if (config.target && !this.solo) this.paper = { sector: 0, since: 0, points: 0, most: Math.floor((this.track.finishS - this.track.startS) / SECTOR) * 10, last: null };
     this.entries = config.entries.map((e, i) => {
       const spec = e.spec ?? carById(e.carId), slot = e.slot ?? i;
       const car = new Vehicle(spec, e.tyre, this.track, this.surface);
-      const lanes = config.entries.length;
+      const lanes = this.solo ? 1 : config.entries.length;
       const lateral = lanes === 1 ? 0 : (slot % 2 === 0 ? -1.75 : 1.75);
-      car.placeAt(this.track.startS - 3 - Math.floor(slot / 2) * 8, lateral);
+      car.placeAt(this.track.startS - 3 - (this.solo ? 0 : Math.floor(slot / 2) * 8), lateral);
       if (e.condition) {
         car.damage = { ...e.condition.damage };
         car.lamps = [...e.condition.lamps];
@@ -132,7 +161,8 @@ export class Race {
         for (const w of car.wheels) w.wear = e.condition.wear;
       }
       const ai = e.driver ? new AiDriver(e.driver, this.line, this.surface, TYRES[e.tyre], spec, `${config.seed}:${i}`) : null;
-      return { car, ai, name: e.driver?.name ?? 'You', controls: neutral(), finishTime: null, out: false, driftScore: 0, driftChain: 0, driftHold: 0, topSpeed: 0, penalty: 0, best: car.proj.s, stalled: 0, tally: { bumps: 0, scrapes: 0, smashes: 0, scares: 0, tickets: 0, into: {} } };
+      if (ai) ai.showing = this.mode === 'drift';
+      return { car, ai, wrong: 0, dq: null, checks: [], paint: e.paint, name: e.driver?.name ?? 'You', controls: neutral(), finishTime: null, out: false, driftScore: 0, driftChain: 0, driftHold: 0, topSpeed: 0, penalty: 0, best: car.proj.s, stalled: 0, tally: { bumps: 0, scrapes: 0, smashes: 0, scares: 0, tickets: 0, into: {} } };
     });
   }
 
@@ -143,7 +173,8 @@ export class Race {
     if (this.phase === 'countdown' && this.time >= 0) this.phase = 'racing';
     const cars = this.entries.map((e) => e.car), blockers = this.road.sites.length ? this.road.blockers() : [];
     for (const e of this.entries) {
-      if (e.ai) Object.assign(e.controls, e.ai.update(dt, e.car, cars, e.finishTime !== null, this.phase === 'racing', blockers));
+      if (e.ai && this.mode === 'regularity') e.ai.cap = this.schedule(e);
+      if (e.ai) Object.assign(e.controls, e.ai.update(dt, e.car, this.solo ? [e.car] : cars, e.finishTime !== null, this.phase === 'racing', blockers));
       let c = e.controls;
       if (this.phase === 'countdown') c = { ...neutral(), throttle: e.controls.throttle, handbrake: true, clutch: 1 };
       else if (e.car.totalDamage >= 1) c = { ...neutral(), brake: e.car.u > 1 ? 0.4 : 0, handbrake: e.car.u <= 1, clutch: 1 };
@@ -151,7 +182,7 @@ export class Race {
       e.car.step(dt, c);
       if (this.phase === 'countdown' && !e.car.tumble) { e.car.vx = e.car.vz = e.car.yawRate = 0; }
     }
-    for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
+    if (!this.solo) for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
       // Cars that have finished are pulling over: nobody should be wrecked by a parked winner.
       if (this.entries[i].finishTime === null && this.entries[j].finishTime === null) {
         const culprit = collide(this.entries[i], this.entries[j]);
@@ -252,11 +283,14 @@ export class Race {
     if (e.ai && e.stalled > 9) this.recover(e);
     if (car.wrecked) e.out = e.finishTime === null;
     if (e.out || e.finishTime !== null) return;
+    if (this.mode !== 'race') this.officials(e, dt);
+    if (e.out) return;
     e.topSpeed = Math.max(e.topSpeed, car.speed);
     const angle = Math.abs(car.driftAngle), sp = car.speed;
     if (car.impacts.some((i) => i.speed > 2 && (i.kind === 'wall' || i.kind === 'rail' || i.kind === 'break'))) e.tally.scrapes++;
     if (car.impacts.some((i) => i.speed > 2)) { e.driftChain = 0; e.driftHold = 0; }
-    else if (angle > 0.2 && angle < 1.9 && sp > 7) {
+    // Only for road not already covered, or you could sit in one hairpin all night doing circles.
+    else if (angle > 0.2 && angle < 1.9 && sp > 7 && car.proj.s > e.best - 3) {
       e.driftHold += dt;
       e.driftChain += clamp(angle, 0, 1.1) * sp * dt * (1 + Math.min(e.driftHold, 6) * 0.35) * 6 * (this.watched(car.proj.s) ? CROWD_BONUS : 1);
     } else if (e.driftChain > 0) {
@@ -272,6 +306,50 @@ export class Race {
     }
   }
 
+  /** Checks, and people going the wrong way. */
+  private officials(e: Entry, dt: number) {
+    const { car } = e, along = car.vx * Math.cos(car.proj.heading) + car.vz * Math.sin(car.proj.heading), mine = !e.ai;
+    if (along < -2 && mine) {
+      const before = e.wrong;
+      e.wrong += dt;
+      if (before < 1 && e.wrong >= 1) this.say('Wrong way. Turn around or you are out', 'bad');
+      if (e.wrong > WRONG_WAY_LIMIT) { e.out = true; e.dq = 'Drove the wrong way'; this.say('Disqualified', 'bad'); return; }
+    } else if (along > 2) e.wrong = Math.max(0, e.wrong - dt * 0.4);
+    const next = this.checkpoints[e.checks.length];
+    if (next === undefined || car.proj.s < next) return;
+    e.checks.push(this.time + e.penalty);
+    if (!mine || this.mode !== 'rally' || e.checks.length === this.checkpoints.length) return;
+    const k = e.checks.length - 1, there = this.entries.filter((x) => x !== e && x.checks.length > k).map((x) => x.checks[k]), ahead = there.length ? e.checks[k] - Math.min(...there) : 0;
+    this.say(ahead > 0 ? `Split ${k + 1}: ${ahead.toFixed(1)} s down` : `Split ${k + 1}: fastest so far`, ahead > 0 ? 'bad' : 'good');
+  }
+
+  /** What an average of exactly the target would show on the clock at a point. */
+  due(s: number) { return Math.max(0, s - this.track.startS) / this.config.target!; }
+  /** Regularity: average seconds early or late at the checks passed so far. */
+  off(e: Entry): number {
+    if (!e.checks.length) return 0;
+    return this.misses(e).reduce((a, t) => a + Math.abs(t), 0) / e.checks.length;
+  }
+  /** Average speed over the whole timed section, m/s, or null for anyone who didn't finish. */
+  average(e: Entry): number | null { return e.finishTime === null ? null : (this.track.finishS - this.track.startS) / e.finishTime; }
+  /** Regularity: seconds late (or early, negative) at each check passed. */
+  misses(e: Entry): number[] { return e.checks.map((t, i) => t - this.due(this.checkpoints[i])); }
+  /** Regularity: how fast a rival thinks they should be going. The good ones have a better clock and correct sooner. */
+  private schedule(e: Entry): number {
+    const { skill, name } = e.ai!.profile, rng = new Rng(`${name}:${this.config.seed}`), slow = 1 + (rng.chance(0.5) ? 1 : -1) * rng.range(0.012, 0.05) * (1.35 - skill);
+    const late = this.time - this.due(e.car.proj.s) * slow;
+    return this.config.target! * clamp(1 + late * (0.05 + 0.1 * skill), 0.55, 1.7);
+  }
+
+  /** How someone did, in whatever counts here. */
+  rating(e: Entry): number {
+    switch (this.mode) {
+      case 'drift': return -(e.driftScore + e.driftChain);
+      case 'regularity': return this.off(e);
+      default: return e.finishTime ?? 0;
+    }
+  }
+
   /** Is there a crowd here? */
   watched(s: number) { return this.stands.some((t) => s > t.s0 && s < t.s1); }
 
@@ -283,7 +361,9 @@ export class Race {
   /** Entries in finishing order; retirements last, furthest first. */
   standings(): Entry[] {
     return [...this.entries].sort((a, b) => {
-      if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
+      // Points and accuracy are compared all the way down; the others go by who is in front.
+      if (this.mode === 'drift' && !a.out && !b.out) return this.rating(a) - this.rating(b);
+      if (a.finishTime !== null && b.finishTime !== null) return this.rating(a) - this.rating(b);
       if (a.finishTime !== null) return -1;
       if (b.finishTime !== null) return 1;
       if (a.out !== b.out) return a.out ? 1 : -1;
@@ -322,4 +402,10 @@ function collide(a: Entry, b: Entry): Entry | null {
   apply(a.car, p, hit, hit.dva);
   apply(b.car, q, hit, hit.dvb);
   return hit.speed > 1.5 ? (blame > 0 ? a : b) : null;
+}
+
+/** A regularity average that takes some driving in this car on this road, but not heroics. Rounded for the road book. */
+export function regularityTarget(line: RacingLine, surface: RoadSurface, tyre: TyreId, spec: CarSpec, mph = false): number {
+  const { track } = line, t = estimateTime(line, surface, TYRES[tyre], spec, { name: '', skill: 0.3, aggression: 0 }), k = (mph ? 2.23694 : 3.6);
+  return Math.max(15, Math.round(((track.finishS - track.startS) / t) * 0.93 * k)) / k;
 }

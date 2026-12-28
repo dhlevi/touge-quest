@@ -1,6 +1,11 @@
 import { CARS, peakPower } from '../sim/cars';
 import { TYRES, type FogKind, type Season, type TimeOfDay, type TyreId, type Weather } from '../sim/conditions';
 import { passIdentity, RIVALS, type RivalId } from '../sim/names';
+import { ORIGIN_NAME, type Origin } from '../sim/cars';
+import type { Paint } from '../sim/paint';
+import type { RaceMode } from '../sim/race';
+import { hex, paintShop } from './paintShop';
+import { MODE_NAME } from './results';
 import type { LineMode } from '../sim/guide';
 import type { Gearbox } from '../sim/vehicle';
 import type { Direction, Track } from '../sim/track';
@@ -13,8 +18,8 @@ import { fogOn } from '../sim/fog';
 
 export interface Setup {
   seed: string; length: number; direction: Direction;
-  weather: Weather; time: TimeOfDay; season: Season; fog: FogKind | 'none'; country: CountryId; road: RoadKind; hazards: 'off' | 'some' | 'busy';
-  carId: string; tyre: TyreId;
+  weather: Weather; time: TimeOfDay; season: Season; fog: FogKind | 'none'; country: CountryId; road: RoadKind; coast: boolean; hazards: 'off' | 'some' | 'busy';
+  carId: string; tyre: TyreId; paint: Paint | null; format: RaceMode;
   rival: RivalId | 'none'; rivalCar: string;
   mode: 'drive' | 'watch';
   gearbox: Gearbox;
@@ -23,8 +28,8 @@ export interface Setup {
   speedFx: 'full' | 'subtle' | 'off';
 }
 export const DEFAULT_SETUP: Setup = {
-  seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none', country: 'japan', road: 'tarmac', hazards: 'off',
-  carId: 'tanuki', tyre: 'street', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', driftAssist: 'on', racingLine: 'off',
+  seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none', country: 'japan', road: 'tarmac', coast: false, hazards: 'off',
+  carId: 'tanuki', tyre: 'street', paint: null, format: 'race', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', driftAssist: 'on', racingLine: 'off',
   // Blur and shake can make people ill, so respect the system setting.
   speedFx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full',
 };
@@ -39,7 +44,7 @@ function keyList(gearbox: Gearbox): [string, string][] {
     [steer, 'drive'], [label('handbrake'), 'handbrake'],
     ...(gearbox === 'auto' ? [] : [[label('shiftUp'), 'shift up'], [label('shiftDown'), 'shift down']] as [string, string][]),
     ...(gearbox === 'clutch' ? [[label('clutch'), 'clutch (hold)']] as [string, string][] : []),
-    [label('nitrous'), 'nitrous, if fitted'], [label('rewind'), 'rewind'], [label('camera'), 'camera'], [label('line'), 'racing line'], [label('recover'), 'reset to road'],
+    [label('nitrous'), 'nitrous, if fitted'], [label('rewind'), 'rewind'], [label('camera'), 'camera angle'], [`${label('zoomOut')} ${label('zoomIn')}`, 'zoom'], [`${label('tiltDown')} ${label('tiltUp')}`, 'tilt'], [label('line'), 'racing line'], [label('recover'), 'reset to road'],
   ];
 }
 
@@ -112,7 +117,7 @@ export class Menu {
   }
 
   private build() {
-    const s = this.s, id = passIdentity(s.seed, s.country), land = countryOf(s.country), dust = land.dust;
+    const s = this.s, id = passIdentity(s.seed, s.country, s.coast), land = countryOf(s.country), dust = land.dust;
     const seed = h('input', { value: s.seed, id: 'seed', spellcheck: 'false', autocomplete: 'off', maxlength: 24, 'data-key': 'seed', onchange: (e: Event) => this.set({ seed: (e.target as HTMLInputElement).value.trim() || randomSeed() }) });
     const car = CARS.find((c) => c.id === s.carId)!;
     const rivalOn = s.rival !== 'none';
@@ -122,9 +127,10 @@ export class Menu {
         h('section', { class: 'pass' },
           h('div', { class: 'pass-head' },
             svg(`<svg class="shield" viewBox="0 0 100 90" aria-hidden="true"><path d="M26 4h48q5 0 7.500 4l16 32q2.500 5 0 10l-16 32q-2.500 4-7.500 4H26q-5 0-7.500-4l-16-32q-2.500-5 0-10l16-32Q21 4 26 4z" fill="${land.signs.shield}" stroke="#fff" stroke-width="4"/>${land.id === 'japan' ? '<text x="50" y="30" lang="ja">県道</text>' : ''}<text x="50" y="${land.id === 'japan' ? 66 : 58}" class="num">${id.route}</text></svg>`),
-            h('div', {}, h('h2', {}, land.id === 'japan' ? `${id.name} Pass` : id.name), h('div', { class: 'seed' }, h('label', { for: 'seed' }, 'Seed'), seed, h('button', { type: 'button', 'data-key': 'reroll', onclick: () => this.set({ seed: randomSeed() }) }, 'New road')))),
+            h('div', {}, h('h2', {}, land.id === 'japan' && !s.coast ? `${id.name} Pass` : id.name), h('div', { class: 'seed' }, h('label', { for: 'seed' }, 'Seed'), seed, h('button', { type: 'button', 'data-key': 'reroll', onclick: () => this.set({ seed: randomSeed() }) }, 'New road')))),
           h('div', { class: 'pass-body' }, this.map, h('div', { class: 'stack' },
             this.choice('country', 'Country', Object.values(COUNTRIES).map((c) => [c.id, c.name])),
+            this.choice('coast', 'Where', [[false, 'In the mountains'], [true, 'By the sea']]),
             this.choice('road', 'Road', (Object.keys(ROAD_NAME) as RoadKind[]).map((r) => [r, ROAD_NAME[r]])),
             this.choice('direction', 'Direction', [['downhill', 'Downhill'], ['uphill', 'Uphill']]),
             this.choice('length', 'Distance', [[1300, 'Short'], [2200, 'Medium'], [3800, 'Long']]),
@@ -135,14 +141,16 @@ export class Menu {
             this.choice('season', 'Season', [['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['winter', 'Winter']])))),
         h('section', {},
           h('h2', {}, 'Car'),
-          h('div', { class: 'cars', role: 'group', 'aria-label': 'Car' }, ...CARS.map((c) => h('button', { type: 'button', class: 'car', 'data-key': `car-${c.id}`, 'aria-pressed': c.id === s.carId, style: `--paint:#${c.color.toString(16).padStart(6, '0')}`, onclick: () => this.set({ carId: c.id }) },
-            h('b', {}, c.name), h('span', {}, `${c.engine === 'mid' ? 'Mid-engine' : 'Front-engine'} ${c.drivetrain}`), h('span', {}, `${peakPower(c)} PS, ${c.mass} kg`)))),
+          ...(Object.keys(ORIGIN_NAME) as Origin[]).flatMap((from) => [h('h3', { class: 'origin' }, ORIGIN_NAME[from]), h('div', { class: 'cars', role: 'group', 'aria-label': `${ORIGIN_NAME[from]} cars` }, ...CARS.filter((c) => (c.origin ?? 'japan') === from).map((c) => h('button', { type: 'button', class: 'car', 'data-key': `car-${c.id}`, 'aria-pressed': c.id === s.carId, style: `--paint:${hex(c.id === s.carId && s.paint ? s.paint.color : c.color)}`, onclick: () => this.set({ carId: c.id, ...(s.paint?.color === car.color && { paint: null }) }) },
+            h('b', {}, c.name), h('span', {}, `${c.engine === 'mid' ? 'Mid-engine' : 'Front-engine'} ${c.drivetrain}`), h('span', {}, `${peakPower(c)} PS, ${c.mass} kg`))))]),
           h('p', { class: 'blurb' }, car.blurb),
+          paintShop(s.paint ?? undefined, car.color, (p) => this.set({ paint: p ?? null })),
           h('div', { class: 'row' },
             this.choice('tyre', 'Tyres', (Object.keys(TYRES) as TyreId[]).map((t) => [t, TYRES[t].name])),
             ...drivingChoices(s, (p) => this.set(p)))),
         h('section', {},
           h('h2', {}, 'Rival'),
+          this.choice('format', 'What wins', (Object.keys(MODE_NAME) as RaceMode[]).map((m) => [m, { race: 'First to the line', drift: 'Most drift points', rally: 'Rally: fastest run', regularity: 'Rally: closest to target speed' }[m]])),
           this.choice('rival', 'Who shows up', [['none', 'Nobody'], ['rookie', RIVALS.rookie.name], ['regular', RIVALS.regular.name], ['ace', RIVALS.ace.name]]),
           rivalOn && h('p', { class: 'blurb' }, RIVALS[s.rival as RivalId].note + (RIVALS[s.rival as RivalId].note.endsWith('.') ? '' : '.')),
           rivalOn && this.choice('rivalCar', 'Their car', CARS.map((c) => [c.id, c.name.split(' ')[0]])),

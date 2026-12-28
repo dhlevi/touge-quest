@@ -1,5 +1,6 @@
 import { CARS, carClass, CLASSES, type CarSpec } from '../sim/cars';
 import type { Conditions, FogKind, TimeOfDay, TyreId, Weather } from '../sim/conditions';
+import type { Origin } from '../sim/cars';
 import { countryOf, type CountryId, type Quarter, type RoadKind } from '../sim/country';
 import { lerp } from '../sim/math';
 import { passIdentity } from '../sim/names';
@@ -10,7 +11,7 @@ import type { Upgrades } from './garage';
 
 /** Regions, their permanent passes, the people who race there, and the weather. */
 
-export interface Pass { seed: string; name: string; route: number; length: number; /** Missing in old saves: tarmac. */ road?: RoadKind }
+export interface Pass { seed: string; name: string; route: number; length: number; /** Missing in old saves: tarmac. */ road?: RoadKind; coast?: boolean }
 export interface Racer {
   id: string;
   name: string;
@@ -58,8 +59,18 @@ export function makeRegion(run: string, index: number, country: CountryId = 'jap
     const x = roads.next(), road: RoadKind = i === 0 ? 'tarmac' : x < land.gravel ? 'gravel' : x < land.gravel + land.mixed ? 'mixed' : 'tarmac';
     return { seed, length, ...id, road };
   });
+  // Some run along the sea, most of them if the region is named after it.
+  const name = land.regions[index % land.regions.length], shore = new Rng(`${run}:shore:${index}`), share = land.coast.share && /coast|cost|côte|riviera|inlet|rimal|sagar|darya/i.test(name) ? 0.75 : land.coast.share;
+  for (const p of passes as Pass[]) {
+    if (!shore.chance(share)) continue;
+    p.coast = true;
+    for (let k = 0; k < 20; k++) { const id = passIdentity(`${p.seed}:${k}`, country, true); if (used.has(id.name)) continue; used.add(id.name); p.name = id.name; break; }
+  }
   const names = shuffle(rng, land.people);
   const pool = CARS.filter((c) => c.price >= BAND[r][0] && c.price <= BAND[r][1]);
+  // People mostly drive what is sold locally.
+  const origin: Origin = land.continent === 'Europe' ? 'europe' : land.continent.endsWith('America') ? 'america' : 'japan', taste = new Rng(`${run}:taste:${index}`);
+  const local = pool.filter((c) => (c.origin ?? 'japan') === origin);
   const racers = Array.from({ length: 11 }, (_, i): Racer => {
     // An even spread from back-markers to the ones who could turn pro.
     const skill = Math.min(0.97, lerp(0.08 + 0.13 * r, 0.52 + 0.11 * r, i / 10) + rng.range(-0.04, 0.04));
@@ -67,13 +78,13 @@ export function makeRegion(run: string, index: number, country: CountryId = 'jap
     if (level > 0) { upgrades.engine = Math.min(3, level); upgrades.suspension = Math.min(3, level); if (rng.chance(0.5)) upgrades.brakes = 1; }
     const starts = rng.int(4, 30);
     return {
-      id: `${index}-${i}`, name: names[i], skill, aggression: rng.range(0.1, 0.95), carId: rng.pick(pool).id, upgrades,
+      id: `${index}-${i}`, name: names[i], skill, aggression: rng.range(0.1, 0.95), carId: (local.length && taste.chance(0.5) ? taste.pick(local) : rng.pick(pool)).id, upgrades,
       reputed: Math.min(1, Math.max(0, skill + rng.range(-0.22, 0.22))), seen: 0, starts, wins: Math.round(starts * lerp(0.05, 0.6, i / 10)), outUntil: 0,
     };
   });
   const p = PROS[r];
   const pro: Racer = { id: `${index}-pro`, aggression: 0.35, reputed: p.skill, seen: 0, starts: 60 + 20 * r, wins: 55 + 19 * r, outUntil: 0, pro: true, name: land.pros[r], ...p };
-  return { index, country, name: land.regions[index % land.regions.length], passes, racers, pro };
+  return { index, country, name, passes, racers, pro };
 }
 
 export function shuffle<T>(rng: Rng, xs: readonly T[]): T[] {

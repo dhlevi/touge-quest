@@ -49,6 +49,8 @@ export interface Country {
   sand: number;
   /** What wanders onto the road. */
   animal: AnimalKind;
+  /** How many passes run along the sea, and what those are called. */
+  coast: { share: number; pass: (word: string) => string; words: string[] };
   signs: { warning: 'diamond' | 'triangle'; /** Board and arrow. */ chevron: [string, string]; centre: { color: number; style: 'solid' | 'dashed' | 'double' }; edge: number; shield: string };
   /** One line for the menu. */
   blurb: string;
@@ -67,6 +69,7 @@ const list = (s: string) => s.split(',').map((x) => x.trim());
 export const COUNTRIES: Record<CountryId, Country> = {
   japan: {
     id: 'japan', name: 'Japan', continent: 'Asia', keep: 'left', biome: 'japan', ...CLIMATES.temperate, gravel: 0, mixed: 0, potholes: 0.1, animals: 0.15, sand: 0, animal: 'deer',
+    coast: { share: 0.12, pass: (w) => w, words: list('Nagisaki,Isohama,Shiomine,Kamome Cape,Umikaze,Tomonoura Bend,Aosaki') },
     signs: { warning: 'diamond', chevron: YELLOW, centre: { color: 0xf0a020, style: 'solid' }, edge: WHITE, shield: '#1c4fa1' },
     blurb: 'Where touge comes from. Four true seasons, smooth tarmac, hairpins without end.',
     regions: list('Kurokawa Hills,Amagiri Coast,Hakurei Range,Tenjin Highlands,Ryuzan Massif,Okuyama,Seto Ridge,Kaminari Plateau'),
@@ -76,6 +79,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   england: {
     id: 'england', name: 'England', continent: 'Europe', keep: 'left', mph: true, biome: 'moor', ...CLIMATES.oceanic, gravel: 0, mixed: 0.05, potholes: 0.75, animals: 0.6, sand: 0, animal: 'sheep',
+    coast: { share: 0.16, pass: (w) => w, words: list('Gull Head Road,Smugglers’ Cove,Staithby Cliffs,Breakwater Bank,Saltwick Bay,Lantern Head,Seven Stacks') },
     signs: { warning: 'triangle', chevron: ['#16181a', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#0b5d3b' },
     blurb: 'Wet moors, fog, sheep, and more potholes than road.',
     regions: list('Harrowdale,The Blackfells,Wetherby Moors,Cold Ashdale,High Scarrow,Millstone Edge,Tarn Country,Greywold'),
@@ -85,6 +89,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   france: {
     id: 'france', name: 'France', continent: 'Europe', keep: 'right', biome: 'mediterranean', ...CLIMATES.mediterranean, gravel: 0, mixed: 0.05, potholes: 0.15, animals: 0.3, sand: 0, animal: 'goat',
+    coast: { share: 0.4, pass: (w) => `Corniche ${w}`, words: list('de Girolu,de Portivecce,des Calanches,de Capu Rossu,du Maquis,de Santa Lucia,de Punta Bianca,des Embruns') },
     signs: { warning: 'triangle', chevron: ['#1b3f94', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#b3282d' },
     blurb: 'Dry summers, lavender hills and cyclists who know every corner better than you.',
     regions: list('Haute Garrigue,Pays de Lauze,Massif des Aigles,Vallée du Merle,Grand Balcon,Les Causses Noires,Côte Rousse,Plateau des Vents'),
@@ -94,6 +99,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   germany: {
     id: 'germany', name: 'Germany', continent: 'Europe', keep: 'right', biome: 'alps', ...CLIMATES.alpine, gravel: 0, mixed: 0, potholes: 0.08, animals: 0.35, sand: 0, animal: 'boar',
+    coast: { share: 0, pass: (w) => w, words: list('') },
     signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#e8b400' },
     blurb: 'Dark forest, perfect tarmac, and real winters.',
     regions: list('Dunkelwald,Oberes Falkental,Die Hohe Rauh,Silberkamm,Wolfsgebirge,Tannengrund,Steinalb,Nebeltal'),
@@ -103,6 +109,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   italy: {
     id: 'italy', name: 'Italy', continent: 'Europe', keep: 'right', biome: 'mediterranean', ...CLIMATES.mediterranean, gravel: 0, mixed: 0.18, potholes: 0.45, animals: 0.3, sand: 0, animal: 'boar',
+    coast: { share: 0.42, pass: (w) => `Costiera ${w}`, words: list('dei Limoni,di San Telmo,delle Sirene,di Porto Vecio,del Faro,di Capo Rosso,delle Agavi,dei Pescatori') },
     signs: { warning: 'triangle', chevron: ['#16181a', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#1b3f94' },
     blurb: 'Cypress hills, hot summers, and the odd stretch of white gravel.',
     regions: list('Colli del Falco,Costa dei Pini,Alta Valbruna,Monti Serrani,Le Dolomie,Terre Bianche,Riviera Alta,Altopiano del Vento'),
@@ -112,6 +119,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   canada: {
     id: 'canada', name: 'Canada', continent: 'North America', keep: 'right', biome: 'boreal', ...CLIMATES.boreal, gravel: 0.34, mixed: 0.3, potholes: 0.45, animals: 0.6, sand: 0, animal: 'moose',
+    coast: { share: 0.14, pass: (w) => w, words: list('Tidewater Road,Orca Point,Driftwood Bay,Fogbound Head,Lighthouse Spur,Kelp Cove,Storm Strand') },
     signs: { warning: 'diamond', chevron: YELLOW, centre: { color: GOLD, style: 'double' }, edge: WHITE, shield: '#1f7a45' },
     blurb: 'Logging roads, deep winters and moose. Expect to need gravel tyres.',
     regions: list('Cedar Inlet,Lost Moose Valley,The Tamarack Range,Caribou Divide,Mount Sorrow,Raven Coast,Birchbark Hills,Northern Spur'),
@@ -121,6 +129,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   usa: {
     id: 'usa', name: 'United States', continent: 'North America', keep: 'right', mph: true, biome: 'canyon', ...CLIMATES.canyon, gravel: 0.08, mixed: 0.16, potholes: 0.35, animals: 0.35, sand: 0.3, animal: 'deer',
+    coast: { share: 0.16, pass: (w) => w, words: list('Pelican Highway,Big Fog Point,Sea Lion Grade,Redwood Shore,Breaker Road,Lost Surfer Bend,Pacific Shelf') },
     signs: { warning: 'diamond', chevron: YELLOW, centre: { color: GOLD, style: 'double' }, edge: WHITE, shield: '#2b2f33' },
     blurb: 'Red rock canyons, long sight lines and cold clear winters.',
     regions: list('Rattler Canyon,Mesa Verdad,The Painted Range,Coyote Rim,Thunder Butte,Dry Fork,Silver Gulch,Devil’s Shelf'),
@@ -130,6 +139,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   mexico: {
     id: 'mexico', name: 'Mexico', continent: 'North America', keep: 'right', biome: 'cactus', ...CLIMATES.sierra, gravel: 0.1, mixed: 0.24, potholes: 0.75, animals: 0.45, sand: 0.35, animal: 'cow',
+    coast: { share: 0.18, pass: (w) => `Costera ${w}`, words: list('del Pelícano,de las Palmas,Bahía Honda,de la Marea,del Faro,Punta Brava,de los Cangrejos') },
     signs: { warning: 'diamond', chevron: YELLOW, centre: { color: GOLD, style: 'solid' }, edge: WHITE, shield: '#2b2f33' },
     blurb: 'Cactus sierra. Dry for months, then the rains come all at once.',
     regions: list('Sierra del Coyote,Valle Quemado,Altos de la Luna,Barranca Honda,Espinazo Mayor,Costa Brava Sur,Mesa del Águila,Sierra Callada'),
@@ -139,6 +149,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   brazil: {
     id: 'brazil', name: 'Brazil', continent: 'South America', keep: 'right', biome: 'tropical', ...CLIMATES.tropical, gravel: 0.16, mixed: 0.26, potholes: 0.7, animals: 0.35, sand: 0, animal: 'capybara',
+    coast: { share: 0.24, pass: (w) => `Beira-Mar ${w}`, words: list('da Garoupa,do Farol,das Ondas,da Pedra Alta,do Pescador,da Restinga,da Maresia') },
     signs: { warning: 'diamond', chevron: YELLOW, centre: { color: GOLD, style: 'double' }, edge: WHITE, shield: '#2b2f33' },
     blurb: 'Rainforest escarpments, red dirt, and downpours most afternoons.',
     regions: list('Serra Verde,Vale do Tucano,Chapada Alta,Serra das Brumas,Paredão,Costa da Mata,Morro Vermelho,Planalto Velho'),
@@ -148,6 +159,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   argentina: {
     id: 'argentina', name: 'Argentina', continent: 'South America', keep: 'right', biome: 'andes', ...CLIMATES.andean, gravel: 0.3, mixed: 0.24, potholes: 0.45, animals: 0.45, sand: 0.1, animal: 'guanaco',
+    coast: { share: 0.08, pass: (w) => `Costanera ${w}`, words: list('del Pingüino,del Faro Sur,de las Ballenas,Punta Fría,del Temporal,de los Lobos,Bahía Gris') },
     signs: { warning: 'diamond', chevron: YELLOW, centre: { color: GOLD, style: 'solid' }, edge: WHITE, shield: '#2b2f33' },
     blurb: 'High Andes. Wind, dust, long gravel climbs and snow on the tops.',
     regions: list('Valle del Cóndor,Quebrada Roja,Alta Pampa,Cordón Nevado,Los Gigantes,Lago Hondo,Sierra del Puma,Fin del Camino'),
@@ -157,6 +169,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   egypt: {
     id: 'egypt', name: 'Egypt', continent: 'Africa', keep: 'right', biome: 'desert', ...CLIMATES.desert, dust: true, gravel: 0.1, mixed: 0.22, potholes: 0.5, animals: 0.4, sand: 1, animal: 'camel',
+    coast: { share: 0.18, pass: (w) => `Ras ${w}`, words: list('Morgan,Zaytun,Lulu,Sadaf,Nawras,Fanar,Azraq') },
     signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#1b3f94' },
     blurb: 'Desert mountains. No winter, no rain, sand across the road and dust in the valleys.',
     regions: list('Red Hills,Wadi Qamar,Gebel Nasr,Eastern Scarp,Gebel Shams,Granite Coast,Wadi Rih,The High Desert'),
@@ -166,6 +179,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   southafrica: {
     id: 'southafrica', name: 'South Africa', continent: 'Africa', keep: 'left', biome: 'savanna', ...CLIMATES.savanna, gravel: 0.18, mixed: 0.26, potholes: 0.6, animals: 0.55, sand: 0.1, animal: 'antelope',
+    coast: { share: 0.28, pass: (w) => `${w} Drive`, words: list('Whale Bay,Kelpkop,Twelve Buttress,Seal Point,Stormstrand,Perlemoen,Gannet Rock') },
     signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: GOLD, shield: '#0b5d3b' },
     blurb: 'Golden grass, gravel kloofs and summer thunderstorms. Antelope have right of way.',
     regions: list('Aloe Valley,Bobbejaan Hills,The Blouberge,Storm Kloof,Drakenkop,Karoo Edge,Thorn Country,Rooikrans'),
@@ -175,6 +189,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   saudi: {
     id: 'saudi', name: 'Saudi Arabia', continent: 'Asia', keep: 'right', biome: 'desert', ...CLIMATES.desert, dust: true, gravel: 0.06, mixed: 0.18, potholes: 0.12, animals: 0.5, sand: 1.2, animal: 'camel',
+    coast: { share: 0.1, pass: (w) => `Corniche ${w}`, words: list('Al Lulu,Al Murjan,Al Fanar,Al Sadaf,Al Marsa,Al Nawras,Al Khalij') },
     signs: { warning: 'triangle', chevron: YELLOW, centre: { color: GOLD, style: 'solid' }, edge: WHITE, shield: '#0b5d3b' },
     blurb: 'Smooth new roads down enormous cliffs. Heat, drifting sand, camels.',
     regions: list('Jabal Sahab,Wadi Hamra,The Escarpment,Harrat Sawda,Jabal Nimr,Rimal Coast,Najd Heights,Wadi Rimal'),
@@ -184,6 +199,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   iran: {
     id: 'iran', name: 'Iran', continent: 'Asia', keep: 'right', biome: 'arid', ...CLIMATES.arid, dust: true, gravel: 0.1, mixed: 0.22, potholes: 0.4, animals: 0.5, sand: 0.35, animal: 'goat',
+    coast: { share: 0.08, pass: (w) => `Jaddeh-ye ${w}`, words: list('Darya,Morvarid,Sahel,Fanus,Mahi,Sadaf,Moj') },
     signs: { warning: 'triangle', chevron: YELLOW, centre: { color: WHITE, style: 'solid' }, edge: WHITE, shield: '#0b5d3b' },
     blurb: 'High bare mountains: dusty and hot in summer, snowed in by winter.',
     regions: list('Kuh-e Sorkh,Dasht-e Bad,Alborz-e Kuchak,Sang-e Siah,Simorgh Range,Darya Foothills,Kaviran,Sepid Valley'),
@@ -193,6 +209,7 @@ export const COUNTRIES: Record<CountryId, Country> = {
   },
   india: {
     id: 'india', name: 'India', continent: 'Asia', keep: 'left', biome: 'ghats', ...CLIMATES.monsoon, gravel: 0.12, mixed: 0.3, potholes: 1, animals: 0.7, sand: 0, animal: 'cow',
+    coast: { share: 0.16, pass: (w) => `${w} Coast Road`, words: list('Sagar,Moti,Nariyal,Machhli,Lighthouse,Shankh,Lehar') },
     signs: { warning: 'triangle', chevron: YELLOW, centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#2b2f33' },
     blurb: 'Tea-green ghats, the monsoon, potholes, and cows with nowhere to be.',
     regions: list('Neelgarh Hills,Chandan Valley,The Western Steps,Megh Range,Himgiri Heights,Sagar Ghats,Mayur Hills,Kesar Ridge'),

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { RoadSurface } from '../sim/conditions';
+import { PUDDLE, type RoadSurface } from '../sim/conditions';
 import { countryOf, type Country } from '../sim/country';
 import { clamp, lerp, smoothstep } from '../sim/math';
 import { makeNoise2, Rng } from '../sim/rng';
-import { DS, type Track } from '../sim/track';
+import { DS, SEA_LEVEL, type Track } from '../sim/track';
+import { Coast } from './coast';
 import type { Palette, Plant } from './palette';
 
 const COLS = 10;
@@ -21,6 +22,8 @@ export class World {
   private posts: [THREE.InstancedMesh, THREE.InstancedMesh];
   private intact: Float32Array[];
   private land: Country;
+  private coast: Coast | null = null;
+  private time = { value: 0 };
 
   constructor(readonly track: Track, surface: RoadSurface, private pal: Palette) {
     this.land = countryOf(surface.conditions.country);
@@ -32,7 +35,10 @@ export class World {
     this.posts = [this.postSide(0), this.postSide(1)];
     this.intact = [...this.rails, ...this.posts].map((m) => (m.instanceMatrix.array as Float32Array).slice());
     this.group.add(...this.rails, ...this.posts, this.walls(), this.trees(), this.chevrons(), this.warnings(), this.delineators(), this.wear(), this.lampPosts(), this.gate(track.startS, 0xffffff), this.gate(track.finishS, 0xf5b700));
+    if (track.sea) this.group.add((this.coast = new Coast(track, pal, this.land)).group);
   }
+
+  update(time: number) { this.time.value = time; this.coast?.update(time); }
 
   dispose() {
     this.group.traverse((o) => {
@@ -220,15 +226,64 @@ export class World {
     return mesh;
   }
 
-  /** Standing water: dark at the rim, holding the colour of the sky where it is deep. */
+  /** Standing water: dark at the rim, holding the colour of the sky where it is deep, pocked by the rain. */
   private puddles(surface: RoadSurface) {
-    const sky = new THREE.Color(this.pal.sky).lerp(new THREE.Color(0x9fb6c8), 0.35).multiplyScalar(this.pal.dark > 0.9 ? 1.5 : 0.8), rim = new THREE.Color(0x0d1319), c = new THREE.Color();
-    return this.overlay(0.6, new THREE.MeshStandardMaterial({
-      vertexColors: true, transparent: true, depthWrite: false, roughness: 0.08, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-    }), (w) => c.copy(rim).lerp(sky, smoothstep(0.25, 0.9, w)), (s, d) => {
-      const depth = surface.water(s, d);
-      return { depth, lift: 0.02, alpha: smoothstep(0.02, 0.3, depth) * 0.86 };
-    });
+    const { track, pal } = this, pos: number[] = [], at: number[] = [], idx: number[] = [], REACH = 0.6;
+    // Laid on the same squares as the road. The outline is worked out for every pixel, from the same noise the tyres feel.
+    const wet = (i: number) => { for (let s = i * DS - 0.5; s <= (i + 1) * DS + 0.5; s += 0.5) for (let d = -track.halfWidth[i] - REACH; d <= track.halfWidth[i] + REACH; d += 0.4) if (surface.water(s, d) > 0) return true; return false; };
+    for (let i = 0; i < track.n - 1; i++) {
+      if (!wet(i)) continue;
+      const k = pos.length / 3;
+      for (const r of [i, i + 1]) for (let j = 0; j <= COLS; j++) {
+        const w = track.halfWidth[r] + REACH, d = lerp(-w, w, j / COLS), p = track.point(r * DS, d);
+        pos.push(p.x, p.y + 0.02, p.z);
+        at.push(r * DS, d);
+      }
+      for (let j = 0; j < COLS; j++) { const a = k + j, b = a + COLS + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    }
+    const g = geometry(pos, idx);
+    g.setAttribute('road', new THREE.Float32BufferAttribute(at, 2));
+    const m = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.08, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const sky = new THREE.Color(pal.sky).lerp(new THREE.Color(0x9fb6c8), 0.35).multiplyScalar(pal.dark > 0.9 ? 1.5 : 0.8), f = (n: number) => n.toFixed(4);
+    const layer = ([along, across, off, weight]: readonly number[]) => `${f(weight)} * roadNoise(vec2(p.x / ${f(along)}, p.y / ${f(across)} + ${f(off)}))`;
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uTime: this.time, uSky: { value: sky }, uGrain: { value: surface.grain } });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 road; varying highp vec2 vRoad;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = road;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
+        varying highp vec2 vRoad;
+        uniform float uTime; uniform vec3 uSky; uniform highp int uGrain;
+        // makeNoise2 in sim/rng.ts, bit for bit.
+        float roadHash(ivec2 p){
+          highp int n = (p.x * 374761393) ^ (p.y * 668265263) ^ uGrain;
+          n = (n ^ int(uint(n) >> 13u)) * 1274126177;
+          return float(uint(n) ^ (uint(n) >> 16u)) / 4294967296.;
+        }
+        float roadNoise(highp vec2 p){
+          ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(roadHash(i), roadHash(i + ivec2(1, 0)), f.x), mix(roadHash(i + ivec2(0, 1)), roadHash(i + ivec2(1)), f.x), f.y);
+        }
+        float pool(highp vec2 p){ return ${layer(PUDDLE.broad)} + ${layer(PUDDLE.ragged)}; }
+        // Slope of the rings spreading from raindrops, one drop per square at a time.
+        vec2 drops(highp vec2 p, float size, float rate){
+          highp vec2 q = p / size; ivec2 i = ivec2(floor(q));
+          float t = uTime * rate + roadHash(i + 911) * 9., age = fract(t);
+          ivec2 k = i + int(floor(t)) * 57;
+          vec2 away = fract(q) - (.3 + .4 * vec2(roadHash(k + 17), roadHash(k + 43)));
+          float r = length(away), ring = r - age * .32;
+          return away / max(r, .001) * sin(clamp(ring * 38., -3.14, 3.14)) * (1. - age);
+        }`)
+        .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float level = pool(vRoad), soft = max(fwidth(level), .0015);
+        float deep = smoothstep(${f(PUDDLE.from)}, ${f(PUDDLE.full)}, level);
+        float shore = smoothstep(-soft, soft, level - ${f(PUDDLE.from + (PUDDLE.full - PUDDLE.from) * 0.1)});
+        vec2 rings = (drops(vRoad, .55, 1.7) + drops(vRoad + 3.7, .8, 1.2)) * shore;
+        diffuseColor.rgb = mix(vec3(.004, .007, .01), uSky, smoothstep(.12, .75, deep)) * (1. + .3 * (rings.x + rings.y));
+        diffuseColor.a = shore * mix(.62, .9, smoothstep(.05, .4, deep));`)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + .16 * vec3(rings.x, rings.y, 0.));');
+    };
+    const mesh = shadowed(new THREE.Mesh(g, m), false);
+    mesh.renderOrder = 1;
+    return mesh;
   }
 
   /** Lying snow, raised to its real depth, so drifts and banks can be seen coming. */
@@ -253,6 +308,8 @@ export class World {
     return m;
   }
 
+  private get parapet() { return this.track.sea && ['mediterranean', 'moor', 'savanna', 'desert', 'ghats'].includes(this.land.biome) ? new THREE.Color(this.pal.rock).lerp(new THREE.Color(0xffffff), 0.45).getHex() : 0; }
+
   private railSide(side: 0 | 1) {
     const { track } = this;
     const beam = mergeGeometries([
@@ -260,7 +317,10 @@ export class World {
       new THREE.BoxGeometry(1.03, 0.13, 0.09).translate(0, -0.09, 0),
       new THREE.BoxGeometry(1.03, 0.1, 0.03),
     ]);
-    const mesh = new THREE.InstancedMesh(beam, new THREE.MeshStandardMaterial({ color: 0xdfe3e2, roughness: 0.45, metalness: 0.35 }), track.n);
+    // Along a shore it is a low stone parapet.
+    const stone = this.parapet, mesh = stone
+      ? new THREE.InstancedMesh(mergeGeometries([new THREE.BoxGeometry(1.03, 0.8, 0.4).translate(0, -0.32, 0), new THREE.BoxGeometry(1.03, 0.1, 0.52).translate(0, 0.13, 0)]), new THREE.MeshStandardMaterial({ color: stone, roughness: 0.95 }), track.n)
+      : new THREE.InstancedMesh(beam, new THREE.MeshStandardMaterial({ color: 0xdfe3e2, roughness: 0.45, metalness: 0.35 }), track.n);
     for (let i = 0; i < track.n; i++) mesh.setMatrixAt(i, track.barriers[side][i] === 'rail' ? this.place(i, side, 0.05, 0.62, 1, 1, 1) : hidden);
     return finish(mesh);
   }
@@ -270,7 +330,7 @@ export class World {
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 1, 0.12), new THREE.MeshStandardMaterial({ color: 0x9aa09f, roughness: 0.6 }), track.n);
     for (let i = 0; i < track.n; i++) {
       const m = this.place(i, side, 0.18, 0.3, 1, 1, 1);
-      if (track.barriers[side][i] !== 'rail' || i % 2) m.copy(hidden);
+      if (track.barriers[side][i] !== 'rail' || i % 2 || this.parapet) m.copy(hidden);
       else { const v = new THREE.Vector3().setFromMatrixPosition(m); m.makeTranslation(v.x, v.y, v.z); }
       mesh.setMatrixAt(i, m);
     }
@@ -465,7 +525,7 @@ export class World {
     const { track, pal } = this, t = track.terrain;
     const pos: number[] = [], col: number[] = [], idx: number[] = [];
     const noise = makeNoise2(5150), c = new THREE.Color();
-    const grass = pal.grass.map((g) => new THREE.Color(g)), rock = new THREE.Color(pal.rock), white = new THREE.Color(0xf1f5f8);
+    const grass = pal.grass.map((g) => new THREE.Color(g)), rock = new THREE.Color(pal.rock), white = new THREE.Color(0xf1f5f8), sand = new THREE.Color(pal.sand);
     const at = (x: number, z: number) => t.h[clamp(z, 0, t.nz - 1) * t.nx + clamp(x, 0, t.nx - 1)];
     for (let iz = 0; iz < t.nz; iz++) for (let ix = 0; ix < t.nx; ix++) {
       const k = iz * t.nx + ix, wx = t.x0 + ix * t.cell, wz = t.z0 + iz * t.cell;
@@ -475,6 +535,11 @@ export class World {
       c.copy(grass[0]).lerp(grass[1], n).lerp(grass[2], m * 0.7);
       const cliff = smoothstep(0.75, 1.25, slope + (m - 0.5) * 0.4);
       c.lerp(rock, cliff);
+      if (track.sea) {
+        // Sand where the slope is gentle, wet rock where it isn't.
+        const low = 1 - smoothstep(0.9, 2.6, t.h[k] - SEA_LEVEL + (n - 0.5) * 1.4);
+        c.lerp(sand, low * (1 - cliff)).multiplyScalar(1 - 0.28 * low * cliff);
+      }
       c.lerp(white, pal.snowCover * (1 - cliff * 0.65) * (0.8 + 0.2 * n));
       col.push(c.r, c.g, c.b);
       // Skip cells far from the road: fog hides them anyway.
@@ -512,9 +577,10 @@ export class World {
       cactus: () => mergeGeometries([stem(0.3, 3.4, 0xffffff), stem(0.2, 1.3, 0xe4e4e4, 0.85, 2.3), stem(0.2, 1, 0xe4e4e4, -0.8, 1.9), paint(new THREE.BoxGeometry(0.8, 0.32, 0.32).translate(0.45, 1.65, 0), 0xdadada).toNonIndexed(), paint(new THREE.BoxGeometry(0.75, 0.32, 0.32).translate(-0.42, 1.4, 0), 0xdadada).toNonIndexed()]),
       scrub: () => mergeGeometries([paint(new THREE.IcosahedronGeometry(0.95, 0).scale(1, 0.75, 1).translate(0, 0.72, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(0.65, 0).scale(1, 0.75, 1).translate(0.9, 0.6, 0.35), 0xdcdcdc)]),
       acacia: () => mergeGeometries([stem(0.17, 2.7, 0x6b5440), paint(new THREE.IcosahedronGeometry(1.55, 1).scale(1.15, 0.28, 1.15).translate(0, 3.1, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(1.1, 1).scale(1.1, 0.26, 1.1).translate(0.8, 2.6, 0.5), 0xdedede)]),
+      pine: () => mergeGeometries([stem(0.17, 4.4, 0x6b4f3a), paint(new THREE.IcosahedronGeometry(1.7, 1).scale(1.2, 0.36, 1.2).translate(0, 4.8, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(1.2, 1).scale(1.15, 0.36, 1.15).translate(-0.7, 4.4, 0.6), 0xdcdcdc)]),
       boulder: () => paint(new THREE.IcosahedronGeometry(1.1, 0).scale(1.2, 0.75, 1).translate(0, 0.45, 0), 0xffffff),
     };
-    const HEIGHT: Record<Plant, number> = { conifer: 6.2, leafy: 4.6, cypress: 5.9, palm: 4.9, cactus: 3.4, scrub: 1.6, acacia: 3.6, boulder: 1.3 };
+    const HEIGHT: Record<Plant, number> = { conifer: 6.2, leafy: 4.6, cypress: 5.9, palm: 4.9, cactus: 3.4, scrub: 1.6, acacia: 3.6, pine: 5.5, boulder: 1.3 };
     // Grouped into tiles so the ones off screen are never drawn.
     const TILE = 64;
     const tiles = [new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>(), new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>()];
@@ -526,6 +592,7 @@ export class World {
       if (near < 8.5 || near > 88) continue;
       if (rng.next() > (0.25 + noise(x / 26, z / 26) * 0.95) * pal.density) continue;
       const y = track.terrainHeight(x, z), size = rng.range(0.75, 1.35);
+      if (track.sea && y < SEA_LEVEL + 2) continue;
       const broad = noise(x / 40 + 7, z / 40) * 0.7 + rng.next() * 0.3 < pal.broadleaf ? 1 : 0;
       const tall = HEIGHT[pal.plants[broad]] * size;
       // Never let foliage lean over the road from the camera's point of view.
@@ -572,12 +639,12 @@ function geometry(pos: number[], idx: number[], col?: number[], uv?: number[]) {
   }
   return g;
 }
-function shadowed<T extends THREE.Mesh>(m: T, cast = true): T {
+export function shadowed<T extends THREE.Mesh>(m: T, cast = true): T {
   m.castShadow = cast;
   m.receiveShadow = true;
   return m;
 }
-function finish(mesh: THREE.InstancedMesh) {
+export function finish(mesh: THREE.InstancedMesh) {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   return shadowed(mesh);

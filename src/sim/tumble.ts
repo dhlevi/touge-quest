@@ -1,5 +1,5 @@
 import { clamp, cross, dot3, G, quatConj, quatIntegrate, quatRotate, type Quat, type Vec3 } from './math';
-import type { Track } from './track';
+import { SEA_LEVEL, type Track } from './track';
 
 /**
  * Once a car leaves the road it stops being a vehicle and becomes a tin box
@@ -14,6 +14,8 @@ export class TumbleBody {
   maxHit = 0;
   /** Contacts this step, for sparks and noise. */
   hits: { x: number; y: number; z: number; dv: number }[] = [];
+  /** Went into the sea. */
+  sunk = false;
   private inertia: Vec3;
   private corners: Vec3[] = [];
   private wasUpright = true;
@@ -46,8 +48,22 @@ export class TumbleBody {
     if (this.atRest) return;
     this.time += dt;
     const { vel, angVel, pos } = this;
-    vel[1] -= G * dt;
+    const wet = track.sea !== 0 && pos[1] < SEA_LEVEL && track.inSea(pos[0], pos[2]);
+    vel[1] -= G * (wet ? 0.35 : 1) * dt;
     this.hint = track.project(pos[0], pos[2], this.hint).i;
+
+    if (wet) {
+      if (!this.sunk) {
+        this.sunk = true;
+        // Water is hard, but not as hard as rock.
+        const dv = 0.45 * Math.hypot(vel[0] * 0.4, vel[1], vel[2] * 0.4);
+        const nose = quatRotate(this.q, [1.5, 0, 0.3]);
+        this.hits.push({ x: pos[0] + nose[0], y: SEA_LEVEL, z: pos[2] + nose[2], dv });
+        this.maxHit = Math.max(this.maxHit, dv);
+      }
+      const slow = Math.exp(-dt * 2.6);
+      for (let i = 0; i < 3; i++) { vel[i] *= slow; angVel[i] *= slow; }
+    }
 
     let deepest = 0, touching = 0;
     for (const c of this.corners) {

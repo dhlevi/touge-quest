@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BodyStyle, CarSpec } from '../sim/cars';
-import { clamp01, lerp } from '../sim/math';
+import type { Paint } from '../sim/paint';
+import { clamp, clamp01, lerp } from '../sim/math';
 import { LAMP_OFFSET, type Vehicle } from '../sim/vehicle';
 
 /** Exaggerate suspension movement so it reads from above. */
@@ -20,6 +21,16 @@ const SHAPES: Record<BodyStyle, Shape> = {
   hatch: { deck: [[0, 0.62], [0.05, 0.69], [0.4, 0.7], [0.72, 0.68], [0.95, 0.56], [1, 0.46]], plan: [[0, 0.9], [0.08, 0.98], [0.5, 1], [0.9, 0.95], [1, 0.8]], cabin: [0.03, 0.74, 0.13, 0.56], wing: 'lip' },
   sedan: { deck: [[0, 0.62], [0.05, 0.68], [0.2, 0.69], [0.68, 0.67], [0.95, 0.57], [1, 0.47]], plan: [[0, 0.9], [0.08, 0.98], [0.5, 1], [0.92, 0.96], [1, 0.85]], cabin: [0.17, 0.7, 0.3, 0.55], wing: 'gt' },
   mid: { deck: [[0, 0.64], [0.06, 0.72], [0.34, 0.73], [0.74, 0.62], [0.95, 0.47], [1, 0.38]], plan: [[0, 0.92], [0.1, 1], [0.5, 0.97], [0.88, 0.92], [1, 0.74]], cabin: [0.3, 0.79, 0.4, 0.58], wing: 'lip' },
+};
+/** Cars whose outline the four body styles can't do. */
+const LOOKS: Record<NonNullable<CarSpec['look']>, Partial<Shape>> = {
+  // Upright and square, with a proper boot.
+  boxy: { deck: [[0, 0.63], [0.03, 0.68], [0.3, 0.69], [0.7, 0.67], [0.97, 0.61], [1, 0.52]], plan: [[0, 0.95], [0.05, 0.99], [0.5, 1], [0.95, 0.98], [1, 0.93]] },
+  // Miles of bonnet and a fastback.
+  muscle: { deck: [[0, 0.64], [0.05, 0.71], [0.25, 0.72], [0.6, 0.7], [0.97, 0.64], [1, 0.52]], plan: [[0, 0.93], [0.1, 1], [0.35, 1], [0.6, 0.96], [0.96, 0.97], [1, 0.9]], cabin: [0.05, 0.58, 0.27, 0.46] },
+  // Wide nose tapering to a narrow tail.
+  saucer: { deck: [[0, 0.46], [0.1, 0.58], [0.35, 0.64], [0.66, 0.62], [0.9, 0.5], [1, 0.34]], plan: [[0, 0.68], [0.2, 0.84], [0.6, 1], [0.86, 0.98], [1, 0.72]], cabin: [0.12, 0.7, 0.28, 0.54], wing: 'none' },
+  wedge: { deck: [[0, 0.7], [0.06, 0.74], [0.25, 0.74], [0.6, 0.68], [0.92, 0.5], [1, 0.36]], plan: [[0, 0.95], [0.1, 1], [0.45, 0.94], [0.78, 0.98], [1, 0.76]], cabin: [0.1, 0.58, 0.26, 0.45], wing: 'lip' },
 };
 const curve = (pts: [number, number][], t: number) => {
   for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], (t - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]));
@@ -47,14 +58,16 @@ export class CarModel {
   private fittings: Fitting[] = [];
   private wing: THREE.Object3D | null = null;
   private wingHealth = 1;
+  readonly color: number;
 
-  constructor(readonly spec: CarSpec, private dark: number) {
-    const paintMat = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.32, metalness: 0.25, flatShading: true, side: THREE.DoubleSide });
+  constructor(readonly spec: CarSpec, private dark: number, paint?: Paint) {
+    this.color = paint?.color ?? spec.color;
+    const paintMat = new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.32, metalness: 0.25, flatShading: true, side: THREE.DoubleSide });
     const glass = new THREE.MeshStandardMaterial({ color: 0x10161c, roughness: 0.12, metalness: 0.5, flatShading: true, side: THREE.DoubleSide });
     const black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.7, side: THREE.DoubleSide });
     this.brakeLights = new THREE.MeshStandardMaterial({ color: 0x8a1410, emissive: 0xff2a18, emissiveIntensity: 0.4 });
     this.headLights = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0xf5f2e4, emissive: 0xfff0c8, emissiveIntensity: 0.3 + dark * 3 }));
-    const shape = SHAPES[spec.body], { length: L, width: W, height: H } = spec;
+    const shape: Shape = { ...SHAPES[spec.body], ...(spec.look && LOOKS[spec.look]) }, { length: L, width: W, height: H } = spec;
 
     // Lower body: a subdivided box pushed into shape, with enough vertices left over to dent.
     const body = new THREE.BoxGeometry(L, 1, W, 20, 3, 8);
@@ -69,6 +82,9 @@ export class CarModel {
     this.add(body, paintMat, true);
 
     // Cabin and roof.
+    // Scoops and big wings are for rally specials.
+    const special = !spec.origin && spec.power === 'ICE';
+    if (shape.wing === 'gt' && !special) shape.wing = 'lip';
     const [b0, b1, r0, r1] = shape.cabin.map((v) => (v - 0.5) * L);
     const deckAt = (x: number) => curve(shape.deck, x / L + 0.5) * H - 0.03;
     const w0 = W * 0.44, w1 = W * 0.36;
@@ -83,12 +99,14 @@ export class CarModel {
       this.add(bar, paintMat, true);
     }
 
+    if (paint && paint.livery !== 'none') this.livery(paint, shape);
+
     // Trim.
     const sill = new THREE.BoxGeometry(L * 0.98, 0.14, W * 0.97, 8, 1, 2).translate(0, 0.2, 0);
     this.add(sill, black, true);
     if (spec.id === 'tanuki') this.add(new THREE.BoxGeometry(L * 0.99, 0.22, W * 1.005, 10, 1, 2).translate(0, 0.36, 0), black, true);
     if (spec.engine === 'mid') for (let k = 0; k < 4; k++) this.add(new THREE.BoxGeometry(0.09, 0.03, W * 0.5).translate(b0 - 0.12 - k * 0.17, deckAt(b0 - 0.12 - k * 0.17) + 0.05, 0), black);
-    if (spec.body === 'sedan') this.add(new THREE.BoxGeometry(0.42, 0.07, 0.55).translate(L * 0.31, deckAt(L * 0.31) + 0.05, 0), black);
+    if (spec.body === 'sedan' && special) this.add(new THREE.BoxGeometry(0.42, 0.07, 0.55).translate(L * 0.31, deckAt(L * 0.31) + 0.05, 0), black);
     for (const sg of [-1, 1]) {
       this.add(new THREE.BoxGeometry(0.16, 0.13, 0.34).translate(L / 2 - 0.09, curve(shape.deck, 0.97) * H - 0.07, sg * W * LAMP_OFFSET), this.headLights[sg < 0 ? 0 : 1]);
       this.add(new THREE.BoxGeometry(0.1, 0.15, 0.42).translate(-L / 2 + 0.03, curve(shape.deck, 0.03) * H - 0.1, sg * W * 0.28), this.brakeLights);
@@ -126,6 +144,48 @@ export class CarModel {
     }
     this.root.add(this.chassis);
     this.attachFittings();
+  }
+
+  /** Stripes and panels laid just over the paint, so they crumple with it. */
+  private livery({ livery, accent }: Paint, shape: Shape) {
+    const { length: L, width: W, height: H } = this.spec, m = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.4, metalness: 0.1, flatShading: true, side: THREE.DoubleSide });
+    const [b0, b1, r0, r1] = shape.cabin, deck = (t: number) => curve(shape.deck, t) * H, half = (t: number) => (curve(shape.plan, t) * W * 0.93) / 2;
+    /** A sheet over the deck between two points along the car. `lo` and `hi` give its edges at each point, right positive. */
+    const sheet = (from: number, to: number, lo: (t: number) => number, hi: (t: number) => number, y: (t: number) => number = (t) => deck(t) + 0.018) => {
+      const n = Math.max(2, Math.ceil((to - from) * 22)), g = new THREE.PlaneGeometry(1, 1, n, 2), p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) { const t = lerp(from, to, p.getX(i) + 0.5), k = p.getY(i) + 0.5; p.setXYZ(i, (t - 0.5) * L, y(t), lerp(lo(t), hi(t), k)); }
+      g.computeVertexNormals();
+      this.add(g, m);
+    };
+    const roof = () => H + 0.022, inside = 0.006;
+    /** The same band over nose, roof and tail. */
+    const band = (lo: number, hi: number) => {
+      sheet(inside, b0, () => lo, () => hi); sheet(b1, 1 - inside, () => lo, () => hi);
+      sheet(r0, r1, () => lo, () => hi, roof);
+    };
+    switch (livery) {
+      case 'twin': band(-0.34, -0.09); band(0.09, 0.34); break;
+      case 'offset': band(W * 0.1, W * 0.28); break;
+      case 'shoulder': for (const sg of [-1, 1]) sheet(0.02, 0.98, (t) => sg * (half(t) - 0.17), (t) => sg * (half(t) - 0.03), (t) => deck(t) + 0.02); break;
+      case 'twotone': sheet(b1, 1 - inside, (t) => -half(t), half); sheet(r0, r1, () => -W * 0.37, () => W * 0.37, roof); break;
+      case 'slash':
+        for (let k = 0; k < 3; k++) {
+          const at = b1 + 0.02 + k * 0.07, end = Math.min(at + 0.2, 0.985), across = (t: number, w: number) => clamp(lerp(-half(t), half(t), (t - at) / 0.2) + w, -half(t), half(t));
+          sheet(at, end, (t) => across(t, 0), (t) => across(t, 0.24));
+        }
+        sheet(r0, r1, () => -W * 0.37, () => -W * 0.2, roof);
+        break;
+      case 'check': { const n = 5, w = (W * 0.72) / n, l = (r1 - r0) / 4; for (let i = 0; i < 4; i++) for (let j = 0; j < n; j++) if ((i + j) % 2) sheet(r0 + i * l, r0 + (i + 1) * l, () => -W * 0.36 + j * w, () => -W * 0.36 + (j + 1) * w, roof); break; }
+      case 'number': {
+        const disc = (x: number, y: number, tilt: number) => {
+          const map = numberTexture(1 + ([...this.spec.id].reduce((a, c) => a + c.charCodeAt(0), 0) * 7) % 98);
+          const mat = new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.5, roughness: 0.4, side: THREE.DoubleSide });
+          this.add(new THREE.PlaneGeometry(0.86, 0.86, 2, 2).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2).rotateZ(tilt).translate(x, y, 0), mat);
+        };
+        disc(((r0 + r1) / 2 - 0.5) * L, H + 0.028, 0);
+        band(-0.05, 0.05);
+      }
+    }
   }
 
   /** Anything not added as a panel (`dent`) is a fitting, and will follow the panels around it. */
@@ -233,7 +293,7 @@ export class CarModel {
   }
 
   dispose() {
-    this.root.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+    this.root.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const m = o.material as THREE.MeshStandardMaterial; m.map?.dispose(); m.dispose(); } });
   }
 }
 
@@ -244,4 +304,15 @@ function frustum(b0: number, b1: number, r0: number, r1: number, y0: number, y1:
     p.setXYZ(i, lerp(lerp(b0, b1, t), lerp(r0, r1, t), u), lerp(lerp(y0, y1, t), top, u), s * lerp(w0, w1, u));
   }
   return g;
+}
+
+function numberTexture(n: number) {
+  const el = document.createElement('canvas');
+  el.width = el.height = 128;
+  const c = el.getContext('2d')!;
+  c.fillStyle = '#f6f5ee'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill();
+  c.fillStyle = '#15171a'; c.font = '700 80px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), 64, 69);
+  const t = new THREE.CanvasTexture(el);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

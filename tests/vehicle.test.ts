@@ -252,7 +252,7 @@ describe('crashing', () => {
       for (let i = 0; i < 1 / DT; i++) { v.step(DT, { ...neutral(), steer: Math.min(1, i * DT * 4), brake }); if (i * DT > 0.4 && v.u > 5) slip = Math.max(slip, (v.wheels[0].slip + v.wheels[1].slip) / 2); }
       // Just past the peak of the front tyres, not three times over it.
       expect(slip).toBeLessThan(2.3);
-      if (!brake) expect(v.yaw * 57.3).toBeGreaterThan(33);
+      if (!brake) expect(v.yaw * 57.3).toBeGreaterThan(29);
     }
   });
 

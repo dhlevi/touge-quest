@@ -15,7 +15,9 @@ npm run dev      # then open the printed URL
 | Shift (either manual gearbox) | E up, Q down | RB, LB |
 | Clutch (Manual with clutch only) | Shift | X |
 | Reset to road, +5 s | R | Y |
-| Camera: follow, fixed, overhead | C | Back |
+| Camera angle: high chase, close, low, far, fixed direction, straight down | C | Back |
+| Camera closer or further | = and -, or the mouse wheel | |
+| Camera higher or lower | ] and [ | |
 | Nitrous, if fitted | F | B |
 | Rewind | Z | D-pad left |
 | Racing line: full, corners only, off | L | D-pad up |
@@ -41,6 +43,16 @@ Region > How you drive shows what you are known for, and the list of regulars sh
 Pick one of fifteen countries to start in. It decides the side of the road, the seasons, the landscape and signs, how much
 of the road is gravel, and what is likely to be standing on it. Deserts have no winter, but they have dust and sand.
 Moving to a new region takes you into the next season.
+
+Some passes run along the sea instead of down a mountain, most often in Italy, France and South Africa. In a quick race, set
+**Where** to By the sea. Going over the edge there puts the car in the water.
+
+Some nights there is something other than a straight race: a **drift contest** (most points wins, but you have to finish, and
+driving the wrong way for more than a few seconds gets you thrown out), a **rally stage** (alone on a closed road, fastest run
+wins) or a **regularity rally** (alone, closest to a set average speed, with secret checks on the way). Quick race has all
+three under What wins.
+
+There are 32 cars from Japan, Europe and America, all invented. Paint and liveries are free, in the garage.
 
 Any race you drove can be watched again from its results screen.
 
@@ -84,6 +96,13 @@ where the deep puddles are, but not ice patches or snow drifts.
 
 **Corners only** hides the line between corners and through fast sweepers. Braking warnings always show, even when they
 start well before the corner.
+
+## Replays and pictures
+
+**Watch the replay** after a race opens a player: a position slider you can drag, 5 seconds back or on, and quarter to 4x speed.
+Space plays and pauses, Left and Right skip, E and Q change speed. Besides the driving angles there are trackside, circling
+and free cameras. The free one looks where you drag, moves with the driving keys, and goes up and down with E and Q. H hides
+everything on screen. **Save picture** saves a PNG without the controls; mid-race it is under Pause > Take a picture.
 
 ## Speed effects
 

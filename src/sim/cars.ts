@@ -1,6 +1,8 @@
 export type Drivetrain = 'FWD' | 'RWD' | 'AWD';
 export type EngineLayout = 'front' | 'mid';
 export type BodyStyle = 'coupe' | 'hatch' | 'sedan' | 'mid';
+export type Origin = 'japan' | 'europe' | 'america';
+export const ORIGIN_NAME: Record<Origin, string> = { japan: 'Japanese', europe: 'European', america: 'American' };
 
 export interface CarSpec {
   id: string;
@@ -9,6 +11,10 @@ export interface CarSpec {
   drivetrain: Drivetrain;
   engine: EngineLayout;
   body: BodyStyle;
+  /** Left out: Japan. */
+  origin?: Origin;
+  /** A silhouette of its own, where the body style's isn't right. */
+  look?: 'muscle' | 'boxy' | 'saucer' | 'wedge';
   color: number;
   /** kg */
   mass: number;
@@ -150,6 +156,23 @@ export const CARS: CarSpec[] = [
   build({ id: 'tengu', name: 'Tengu NX', blurb: 'All-aluminium mid-engine poise. Rewards precision, punishes everything else.', body: 'mid', drivetrain: 'RWD', shape: 'na', ps: 290, color: 0xa81f24, mass: 1345, weightFront: 0.42, wheelbase: 2.53, length: 4.43, width: 1.81, height: 1.17, redline: 8300, gripScale: 1.1, price: 41000, year: 1991 }),
   build({ id: 'oni', name: 'Oni Type-Z', blurb: 'Four hundred horsepower through two tyres. Bring courage.', body: 'coupe', drivetrain: 'RWD', shape: 'turbo', ps: 405, color: 0x1d4a3a, mass: 1560, weightFront: 0.55, wheelbase: 2.55, length: 4.38, width: 1.85, height: 1.32, redline: 7100, gripScale: 1.11, price: 48000, year: 2023 }),
   build({ id: 'inazuma', name: 'Inazuma EV-S', blurb: 'Two motors, no noise, no gears, no mercy. Watch the weight into hairpins.', body: 'sedan', drivetrain: 'AWD', shape: 'ev', ps: 470, color: 0x9fb4c9, mass: 1930, weightFront: 0.5, wheelbase: 2.85, length: 4.7, width: 1.88, height: 1.43, redline: 16000, finalDrive: 9, gripScale: 1.12, brakeMass: 1.5, price: 59000, year: 2023 }),
+  // --- Europe ---
+  build({ id: 'badger', origin: 'europe', look: 'boxy', name: 'Badger 1600', blurb: 'Two doors, a live axle and forty years of forest rallies.', body: 'coupe', drivetrain: 'RWD', shape: 'na', ps: 115, color: 0xe9e6da, mass: 910, weightFront: 0.54, wheelbase: 2.4, length: 3.98, width: 1.6, height: 1.38, redline: 7000, lsdRear: 0.6, price: 4600, year: 1976 }),
+  build({ id: 'grenouille', origin: 'europe', look: 'boxy', name: 'Grenouille Turbo', blurb: 'French shopping car with a turbo the size of a melon. Nothing, nothing, everything.', body: 'hatch', drivetrain: 'FWD', shape: 'turbo', ps: 118, color: 0x2146a8, mass: 830, weightFront: 0.63, wheelbase: 2.41, length: 3.59, width: 1.59, height: 1.37, redline: 6600, price: 3700, year: 1987 }),
+  build({ id: 'heron', origin: 'europe', name: 'Heron GTE', blurb: 'British motorway hero. More engine than front tyres.', body: 'hatch', drivetrain: 'FWD', shape: 'na', ps: 156, color: 0xb3202a, mass: 1020, weightFront: 0.63, wheelbase: 2.52, length: 4, width: 1.66, height: 1.39, redline: 7000, price: 5100, year: 1989 }),
+  build({ id: 'baleine', origin: 'europe', look: 'saucer', name: 'Baleine 21', blurb: 'A spaceship from 1967. Floats over everything, leans like a yacht.', body: 'sedan', drivetrain: 'FWD', shape: 'na', ps: 115, color: 0x54707c, mass: 1260, weightFront: 0.64, wheelbase: 3.12, length: 4.84, width: 1.79, height: 1.47, redline: 6000, rollPerG: 6.6, price: 5600, year: 1967 }),
+  build({ id: 'vipera', origin: 'europe', look: 'boxy', name: 'Vipera Coupé', blurb: 'Italian, beautiful, and singing all the way to the breakdown lane.', body: 'coupe', drivetrain: 'RWD', shape: 'na', ps: 132, color: 0x9c1f24, mass: 1010, weightFront: 0.54, wheelbase: 2.35, length: 4.08, width: 1.58, height: 1.31, redline: 7000, lsdRear: 0.55, price: 6400, year: 1971 }),
+  build({ id: 'libellule', origin: 'europe', name: 'Libellule GTI', blurb: 'Light as a crisp packet. Will lift a back wheel to say hello.', body: 'hatch', drivetrain: 'FWD', shape: 'na', ps: 120, color: 0xe3b81f, mass: 925, weightFront: 0.62, wheelbase: 2.39, length: 3.74, width: 1.62, height: 1.36, redline: 7200, rollFront: 0.39, price: 5300, year: 1998 }),
+  build({ id: 'cigale', origin: 'europe', name: 'Cigale RS', blurb: 'The hot hatch the others are measured against.', body: 'hatch', drivetrain: 'FWD', shape: 'na', ps: 182, color: 0x3f8fb5, mass: 1090, weightFront: 0.62, wheelbase: 2.47, length: 3.82, width: 1.67, height: 1.41, redline: 7500, gripScale: 1.02, price: 9400, year: 2004 }),
+  build({ id: 'falke', origin: 'europe', look: 'boxy', name: 'Falke Sport 2.3', blurb: 'German touring car with number plates. Square, balanced, incorruptible.', body: 'coupe', drivetrain: 'RWD', shape: 'na', ps: 200, color: 0xf1efe6, mass: 1190, weightFront: 0.52, wheelbase: 2.56, length: 4.35, width: 1.68, height: 1.37, redline: 7300, lsdRear: 0.6, gripScale: 1.03, price: 14200, year: 1988 }),
+  build({ id: 'abeille', origin: 'europe', look: 'boxy', name: 'Abeille E5', blurb: 'Yesterday\'s supermini reborn on batteries. Cheerful, instant, and yellow if you ask.', body: 'hatch', drivetrain: 'FWD', shape: 'ev', ps: 150, color: 0x7cc06a, mass: 1450, weightFront: 0.57, wheelbase: 2.54, length: 3.92, width: 1.77, height: 1.5, redline: 14000, price: 13800, year: 2024 }),
+  build({ id: 'stoat', origin: 'europe', name: 'Stoat RS', blurb: 'All-wheel drive, a drift button, and no idea when to stop.', body: 'hatch', drivetrain: 'AWD', shape: 'turbo', ps: 350, color: 0x2f7fd0, mass: 1560, weightFront: 0.59, wheelbase: 2.65, length: 4.39, width: 1.82, height: 1.47, redline: 6800, rearShare: 0.65, gripScale: 1.06, price: 28500, year: 2016 }),
+  build({ id: 'blitz', origin: 'europe', name: 'Blitz EV', blurb: 'German electric saloon. Rear-driven, brutally heavy, eerily composed.', body: 'sedan', drivetrain: 'RWD', shape: 'ev', ps: 340, color: 0x5b6166, mass: 2040, weightFront: 0.48, wheelbase: 2.86, length: 4.78, width: 1.85, height: 1.45, redline: 15500, gripScale: 1.09, brakeMass: 1.5, price: 35000, year: 2022 }),
+  build({ id: 'corvo', origin: 'europe', name: 'Corvo Furioso', blurb: 'A family saloon that lost its temper. Light on its feet, heavy on tyres.', body: 'sedan', drivetrain: 'RWD', shape: 'turbo', ps: 505, color: 0x8a1420, mass: 1620, weightFront: 0.5, wheelbase: 2.82, length: 4.64, width: 1.87, height: 1.43, redline: 7400, gripScale: 1.12, price: 54000, year: 2017 }),
+  // --- America ---
+  build({ id: 'bison', origin: 'america', look: 'muscle', name: 'Bison 302', blurb: 'Long bonnet, short patience. Corners are something that happens to other cars.', body: 'coupe', drivetrain: 'RWD', shape: 'na', ps: 290, color: 0xe8612c, mass: 1470, weightFront: 0.57, wheelbase: 2.74, length: 4.76, width: 1.82, height: 1.29, redline: 6200, gripScale: 0.96, rollPerG: 5, price: 15800, year: 1969 }),
+  build({ id: 'rattler', origin: 'america', look: 'wedge', name: 'Rattler 427', blurb: 'Plastic body, enormous V8, front-mid balance. Better than it has any right to be.', body: 'coupe', drivetrain: 'RWD', shape: 'na', ps: 436, color: 0xe3b81f, mass: 1455, weightFront: 0.51, wheelbase: 2.69, length: 4.44, width: 1.85, height: 1.24, redline: 6800, gripScale: 1.08, price: 42000, year: 2006 }),
+  build({ id: 'condor', origin: 'america', name: 'Condor P', blurb: 'Silicon Valley saloon. The dashboard is a telly and the throttle is a catapult.', body: 'sedan', drivetrain: 'AWD', shape: 'ev', ps: 460, color: 0xf1f1ee, mass: 1840, weightFront: 0.48, wheelbase: 2.88, length: 4.69, width: 1.85, height: 1.44, redline: 16500, finalDrive: 9, gripScale: 1.1, brakeMass: 1.35, price: 46000, year: 2021 }),
 ];
 
 export const carById = (id: string): CarSpec => {

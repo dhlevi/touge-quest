@@ -1,7 +1,7 @@
 import type { Conditions, Season } from '../sim/conditions';
 import { countryOf, type Biome } from '../sim/country';
 
-export type Plant = 'conifer' | 'leafy' | 'cypress' | 'palm' | 'cactus' | 'scrub' | 'acacia' | 'boulder';
+export type Plant = 'conifer' | 'leafy' | 'cypress' | 'palm' | 'cactus' | 'scrub' | 'acacia' | 'boulder' | 'pine';
 interface Look {
   grass: number[]; rock: number; shoulder?: number;
   /** Gravel roads. */
@@ -44,12 +44,15 @@ export interface Palette {
   broadleaf: number;
   snowCover: number;
   loose: number;
+  sand: number;
+  /** 1 under rain or snow clouds. */
+  gloom: number;
   plants: [Plant, Plant];
   /** How thickly things grow, 1 being a Japanese hillside. */
   density: number;
 }
 
-export function paletteFor(c: Conditions): Palette {
+export function paletteFor(c: Conditions, coast = false): Palette {
   const white = c.weather === 'snow' ? 1 : c.weather === 'ice' ? 0.35 : 0;
   const time = {
     day:   { sky: 0xb9cbd3, sun: 0xfff1d8, sunPower: 3.1, sunDir: [-0.45, 0.8, 0.5], hemiSky: 0xcfe2f0, hemiGround: 0x6b6650, hemiPower: 1.5, dark: 0 },
@@ -65,6 +68,8 @@ export function paletteFor(c: Conditions): Palette {
   const land = countryOf(c.country), look = land.biome === 'japan' ? null : LOOKS[land.biome](c.season);
   // Lavender, between the olives.
   if (land.id === 'france' && look) Object.assign(look, { plants: ['leafy', 'scrub'], conifer: look.leaves, leaves: c.season === 'autumn' || c.season === 'winter' ? [0x8a8a68, 0x7f8262] : [0x8d78b5, 0x7d6aa8, 0x8e9e68], broadleaf: 0.52, density: 0.75 } satisfies Partial<Look>);
+  // By the sea: umbrella pines and maquis, whatever grows inland.
+  if (coast && land.biome === 'mediterranean' && look) Object.assign(look, { plants: ['pine', 'scrub'], conifer: [0x3f6b3c, 0x4b7a44, 0x35603a], leaves: [0x6b7f4a, 0x7d8f58, 0x8a8a50], broadleaf: 0.6, density: 0.8, rock: 0xc79a78, sky: 0xbcd6e0 } satisfies Partial<Look>);
   if (look?.sky && c.time === 'day') time.sky = look.sky;
   const wet = c.weather === 'rain';
   if (wet || c.weather === 'snow') { time.sunPower *= 0.45; time.hemiPower *= 1.15; if (c.time === 'day') time.sky = 0x93a1a8; }
@@ -75,7 +80,7 @@ export function paletteFor(c: Conditions): Palette {
     fogFar: wet || c.weather === 'snow' ? 190 : 330,
     asphalt: c.weather === 'snow' ? 0xd5dde2 : wet ? 0x2a2e33 : c.weather === 'ice' ? 0x3b4046 : 0x45484c,
     patch: c.weather === 'snow' ? 0xa5bccb : wet ? 0x18212b : 0xa9cbdc,
-    shoulder: 0x7b7462, rock: 0x7a756c, snowCover: white, loose: 0x9a8a70, plants: ['conifer', 'leafy'], density: 1,
+    shoulder: 0x7b7462, rock: 0x7a756c, snowCover: white, loose: 0x9a8a70, sand: 0xe3d2a6, gloom: wet || c.weather === 'snow' ? 1 : 0, plants: ['conifer', 'leafy'], density: 1,
     ...look, ...(look?.sky && { sky: time.sky }),
   };
 }

@@ -2,14 +2,16 @@ import { actionFor, keysFor, type Action } from './keys';
 import { approach, clamp } from './sim/math';
 import type { Controls } from './sim/vehicle';
 
-type Press = Extract<Action, 'pause' | 'recover' | 'camera' | 'mute' | 'watch' | 'line' | 'rewind'>;
-const PRESSES: Action[] = ['pause', 'recover', 'camera', 'mute', 'watch', 'line', 'rewind'];
+const PRESSES = ['pause', 'recover', 'camera', 'mute', 'watch', 'line', 'rewind', 'zoomIn', 'zoomOut', 'tiltUp', 'tiltDown', 'photo'] as const satisfies Action[];
+type Press = (typeof PRESSES)[number];
 
 /** Keyboard and gamepad, merged into the sim's Controls. */
 export class Input {
   private down = new Set<string>();
   private steer = 0;
   private shift = 0;
+  /** Right stick, for turning a free camera. */
+  readonly look = { x: 0, y: 0 };
   private padButtons: boolean[] = [];
   onAction: (a: Press) => void = () => {};
 
@@ -24,13 +26,19 @@ export class Input {
       this.down.add(e.code);
       if (a === 'shiftUp') this.shift = 1;
       if (a === 'shiftDown') this.shift = -1;
-      if (PRESSES.includes(a)) this.onAction(a as Press);
+      if ((PRESSES as readonly Action[]).includes(a)) this.onAction(a as Press);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
   }
 
   private held(a: Action) { return keysFor(a).some((c) => this.down.has(c)); }
+
+  /** Up or down, for a free camera: the shift keys, held. */
+  lift() {
+    const pad = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
+    return (this.held('shiftUp') || pad?.buttons[5].pressed ? 1 : 0) - (this.held('shiftDown') || pad?.buttons[4].pressed ? 1 : 0);
+  }
 
   /** Call once per rendered frame. */
   read(dt: number, out: Controls) {
@@ -46,7 +54,9 @@ export class Input {
     out.nitrous = this.held('nitrous');
 
     const pad = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
+    this.look.x = this.look.y = 0;
     if (pad) {
+      for (const [k, v] of [['x', pad.axes[2]], ['y', pad.axes[3]]] as const) this.look[k] = Math.abs(v ?? 0) > 0.12 ? v : 0;
       const x = pad.axes[0], dead = 0.1;
       if (Math.abs(x) > dead) out.steer = clamp(Math.sign(x) * Math.pow((Math.abs(x) - dead) / (1 - dead), 1.4), -1, 1);
       out.throttle = Math.max(out.throttle, pad.buttons[7].value);

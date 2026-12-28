@@ -65,28 +65,47 @@ const KEEP = 26;
 
 export class Rewinder {
   private snaps: Snapshot[] = [];
-  constructor(private race: Race) {}
+  /** @param every steps between snapshots @param most how many to hold on to */
+  constructor(private race: Race, private every = EVERY, private most = KEEP) {}
 
   private keep() { return new Set<object>([this.race.config, ...this.race.entries.flatMap((e) => [e.car.spec, e.car.tyre, ...(e.ai ? [e.ai.profile] : [])])]); }
 
   /** Call once per sim step, before it runs. */
   tick(step: number) {
-    if (step % EVERY) return;
+    // Playing a stretch again after jumping back: it is already here.
+    if (step % this.every || (this.snaps.at(-1)?.step ?? -1) >= step) return;
     const { race } = this, keep = this.keep(), seen = new Map<object, unknown>();
     this.snaps.push({
       step, time: race.time, phase: race.phase, entries: race.entries.map((e) => copy(e, seen, keep)), sites: copy(race.road.sites, seen, keep),
       surface: race.surface.capture(), barriers: race.track.barriers.map((b) => b.join()),
       rest: Object.fromEntries(REST.map((k) => [k, copy((race as unknown as Record<string, unknown>)[k], seen, keep)])),
     });
-    if (this.snaps.length > KEEP) this.snaps.shift();
+    if (this.snaps.length > this.most) this.snaps.shift();
   }
 
   /** Put the race back by at least `seconds`. Returns the step to resume from, or null if there is no history. */
   back(seconds: number): number | null {
     const { race } = this, at = race.time - seconds;
     while (this.snaps.length > 1 && this.snaps[this.snaps.length - 1].time > at) this.snaps.pop();
-    const s = this.snaps[this.snaps.length - 1];
+    const s = this.snaps.pop();
     if (!s) return null;
+    this.restore(s);
+    return s.step;
+  }
+
+  /** The step `jump` would land on. */
+  latest(step: number): number | null { return this.snaps.filter((x) => x.step <= step).at(-1)?.step ?? null; }
+
+  /** For recordings, where what comes next is already known: go to the last snapshot at or before `step`. */
+  jump(step: number): number | null {
+    const s = this.snaps.filter((x) => x.step <= step).at(-1);
+    if (!s) return null;
+    this.restore(s);
+    return s.step;
+  }
+
+  private restore(s: Snapshot) {
+    const { race } = this;
     const keep = this.keep(), seen = new Map<object, unknown>();
     race.time = s.time; race.phase = s.phase;
     // Others hold references to these cars, so refill them in place.
@@ -108,7 +127,5 @@ export class Rewinder {
     for (const k of REST) (race as unknown as Record<string, unknown>)[k] = copy(s.rest[k], seen, keep);
     race.surface.restore(s.surface);
     s.barriers.forEach((b, i) => { race.track.barriers[i].splice(0, Infinity, ...(b.split(',') as Race['track']['barriers'][0])); });
-    this.snaps.pop();
-    return s.step;
   }
 }

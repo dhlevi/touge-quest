@@ -46,7 +46,7 @@ export class Crowd {
   /** @param flash called when somebody takes a photo */
   update(time: number, dt: number, flash: (x: number, y: number, z: number) => void) {
     if (!this.mesh) return;
-    const cars = this.race.entries.map((e) => e.car);
+    const cars = (this.race.solo ? this.race.entries.slice(0, 1) : this.race.entries).map((e) => e.car);
     this.people.forEach((p, i) => {
       let near = Infinity, danger = false, show = 0;
       for (const c of cars) {

@@ -45,6 +45,9 @@ export function ambientTemp(c: Conditions): number {
   return c.weather === 'rain' ? Math.max(t - 3, 2) : t;
 }
 
+/** Shape of the puddles: two sizes of noise, [metres along, metres across, offset, weight], and the levels where water starts and is deepest. Also read by the shader that draws them. */
+export const PUDDLE = { broad: [15, 3.4, 50, 0.78], ragged: [3.5, 1.3, 90, 0.22], from: 0.58, full: 0.8 } as const;
+
 const cell = (s: number, d: number) => Math.floor(s) * 64 + Math.floor(d * 2) + 32;
 
 /** What is on the road at a point. `patch` is 0..1 for the standing hazard: puddle, packed ice or black ice. */
@@ -59,8 +62,10 @@ export class RoadSurface {
   /** Potholes: centre and radius. */
   readonly holes: { s: number; d: number; r: number }[] = [];
   private noise;
+  /** Seed of the noise everything here is made from. */
+  readonly grain: number;
   constructor(readonly conditions: Conditions, seed: string, private readonly track?: Track) {
-    this.noise = makeNoise2(hashString(seed + ':surface'));
+    this.noise = makeNoise2((this.grain = hashString(seed + ':surface') | 0));
     this.ambient = ambientTemp(conditions);
   }
 
@@ -97,8 +102,8 @@ export class RoadSurface {
   water(s: number, d: number): number {
     if (this.conditions.weather !== 'rain') return 0;
     // Broad pools, stretched along the road, with ragged edges.
-    const n = 0.78 * this.noise(s / 15, d / 3.4 + 50) + 0.22 * this.noise(s / 3.5, d / 1.3 + 90);
-    return smoothstep(0.58, 0.8, n);
+    const { broad: a, ragged: b, from, full } = PUDDLE;
+    return smoothstep(from, full, a[3] * this.noise(s / a[0], d / a[1] + a[2]) + b[3] * this.noise(s / b[0], d / b[1] + b[2]));
   }
 
   /** Depth of snow as it lay at the start, metres: ploughed thin in the ruts, drifted in places, banked at the edges. */

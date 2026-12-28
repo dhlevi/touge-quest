@@ -4,7 +4,8 @@ import { RoadSurface, TYRES, type TyreId } from '../sim/conditions';
 import { estimateTime, RacingLine } from '../sim/driver';
 import { countryOf, speedText, type CountryId } from '../sim/country';
 import { rollSites, siteName, type SiteConfig } from '../sim/hazards';
-import type { EntryConfig, Race, RaceConfig, Tally } from '../sim/race';
+import { someonesPaint } from '../sim/paint';
+import { regularityTarget, type EntryConfig, type Race, type RaceConfig, type RaceMode, type Tally } from '../sim/race';
 import { Rng } from '../sim/rng';
 import { Track } from '../sim/track';
 import type { Damage } from '../sim/vehicle';
@@ -16,7 +17,11 @@ import { allows, conditionsOn, makeRegion, nextSeason, quarterOn, sensibleTyre, 
 /** A race you could enter tonight. */
 export interface Offer extends Venue {
   id: string;
-  kind: 'race' | 'meet' | 'pro' | 'invite' | 'grudge';
+  kind: 'race' | 'meet' | 'pro' | 'invite' | 'grudge' | 'event';
+  /** What wins it. Left out: first across the line. */
+  mode?: RaceMode;
+  /** Regularity: the average to hold, m/s. */
+  target?: number;
   title: string;
   rule: Rule;
   rivals: string[];
@@ -82,7 +87,7 @@ export interface Outcome {
   order: number[];
   finished: boolean[];
   times: (number | null)[];
-  player: null | { damage: Damage; lamps: [number, number]; wear: number; hit: number; /** Didn't make it to the end. */ wrecked: boolean; /** The car is scrap. */ writtenOff: boolean; tally?: Tally; drift?: number; topSpeed?: number };
+  player: null | { damage: Damage; lamps: [number, number]; wear: number; hit: number; /** Didn't make it to the end. */ wrecked: boolean; /** The car is scrap. */ writtenOff: boolean; /** Why they were thrown out. */ dq?: string | null; tally?: Tally; drift?: number; topSpeed?: number };
   /** Spotter runs: sites recognised, and whether the evening ran out. Safety runs: points and the most possible. */
   found?: number[];
   late?: boolean;
@@ -96,7 +101,7 @@ export function outcomeOf(race: Race, playerDrives: boolean): Outcome {
     times: race.entries.map((x) => x.finishTime),
     player: playerDrives ? {
       damage: { ...e.car.damage }, lamps: [...e.car.lamps], wear: e.car.wheels.reduce((a, w) => a + w.wear, 0) / 4,
-      hit: Math.max(e.car.maxHit, e.car.tumble?.maxHit ?? 0), wrecked: e.car.wrecked, writtenOff: e.car.beyondRepair,
+      hit: Math.max(e.car.maxHit, e.car.tumble?.maxHit ?? 0), wrecked: e.car.wrecked, writtenOff: e.car.beyondRepair, dq: e.dq,
       tally: { ...e.tally }, drift: e.driftScore, topSpeed: e.topSpeed,
     } : null,
     found: race.road.sites.filter((x) => race.knows(x.id)).map((x) => x.id), late: race.late, paper: race.paper ? { points: race.paper.points, most: race.paper.most } : undefined,
@@ -256,8 +261,8 @@ export class Career {
       const o = make(i, 'race', rng.pick([1, 1, 2, 3, 4, 5]), rule);
       if (o) { out.push(o); i++; }
     }
-    const special = [this.grudgeMatch(about), this.invitation(about)].filter((x) => x !== null);
-    return [...special, ...out];
+    const special = [this.grudgeMatch(about), this.invitation(about)].filter((x) => x !== null), event = this.event(fit);
+    return [...special, ...out, ...(event ? [event] : [])];
   }
 
   /** Someone wants another go at you, and will pay for it. */
@@ -282,6 +287,29 @@ export class Career {
     return {
       id: `${s.day}-invite`, kind: 'invite', title: rng.pick(['By invitation only', 'A private evening', 'The hillclimb club requests your company']), rule: { kind: 'open' }, rivals: rivals.map((x) => x.id), stake: 0,
       prizes: B.SPLIT[n + 1].map((p) => Math.round((purse * p) / 10) * 10), rep: this.repTable(n, 1.35), note: 'No stake. Hit another car twice and you go home with nothing.', ...this.venue(rng),
+    };
+  }
+
+  /** Drift contests and rally stages, some nights. */
+  private event(fit: Racer[]): Offer | null {
+    const { s } = this, rng = new Rng(`${s.run}:event:${s.day}`);
+    if (!rng.chance(B.EVENT.chance) || fit.length < 4) return null;
+    const mode = rng.pick(['drift', 'drift', 'rally', 'rally', 'regularity'] as const), n = rng.int(2, 4), stake = Math.max(50, Math.round((B.STAKE(this.r) * B.EVENT.stake) / 50) * 50);
+    const venue = this.venue(rng), roads = s.region.passes;
+    // Rallies go looking for gravel. Drifters go looking for hairpins and rear-wheel drive.
+    if (mode !== 'drift' && rng.chance(0.7)) { const loose = roads.findIndex((p) => p.road === 'gravel' || p.road === 'mixed'); if (loose >= 0) venue.pass = loose; }
+    if (mode !== 'drift') venue.time = rng.pick(['day', 'day', 'dusk', 'night'] as const);
+    const pool = shuffle(rng, fit), keen = mode === 'drift' ? [...pool].sort((a, b) => Number(specOf(b).drivetrain === 'RWD') - Number(specOf(a).drivetrain === 'RWD')) : pool, rivals = keen.slice(0, n);
+    const pot = stake * (n + 1) + B.STAKE(this.r) * B.EVENT.purse;
+    const target = mode === 'regularity' ? regularityTarget(this.line(venue), this.surface(venue), this.localTyre(venue), carById(['hotaru', 'tanuki', 'cigale', 'falke', 'falke'][Math.min(4, this.r)]), this.country.mph) : undefined;
+    return {
+      id: `${s.day}-event`, kind: 'event', mode, target, title: { drift: 'Drift contest', rally: 'Rally stage', regularity: 'Regularity rally' }[mode], rule: { kind: 'open' }, rivals: rivals.map((x) => x.id), stake,
+      prizes: B.SPLIT[n + 1].map((p) => Math.round((pot * p) / 10) * 10), rep: this.repTable(n, 1.1), ...venue,
+      note: {
+        drift: 'Most drift points wins, not first across the line. You do have to finish, and driving the wrong way gets you thrown out.',
+        rally: 'Closed road, one car at a time. Fastest run wins.',
+        regularity: `Alone, against the clock: average exactly ${speedText(this.country, target ?? 0)}. Early is as bad as late, and there are three secret checks before the finish.`,
+      }[mode],
     };
   }
 
@@ -365,19 +393,19 @@ export class Career {
     const pass = this.s.region.passes[venue.pass], conditions = this.conditions(venue.time), local = this.localTyre(venue);
     // Only a race against you brings any of this out.
     const personal = a.kind === 'race', polite = personal && a.offer.kind === 'invite';
-    const driver = (r: Racer): EntryConfig => ({ carId: r.carId, spec: specOf(r), tyre: local, driver: {
+    const driver = (r: Racer): EntryConfig => ({ carId: r.carId, spec: specOf(r), paint: r.pro ? undefined : someonesPaint(new Rng(`${this.s.run}:paint:${r.id}`), specOf(r).color), tyre: local, driver: {
       name: r.name, skill: r.skill, aggression: polite ? r.aggression * 0.4 : r.aggression, ...(personal && { grudge: polite ? 0 : this.grudge(r), wary: this.wary(r) }),
     } });
     const entries: EntryConfig[] = [];
     if (a.kind !== 'watch') {
       const c = this.car!;
-      entries.push({ carId: c.carId, spec: specOf(c), tyre: c.fitted, condition: { damage: c.damage, lamps: c.lamps, wear: c.tyres[c.fitted] ?? 0, handicap: this.s.injury?.severity ?? 0 } });
+      entries.push({ carId: c.carId, spec: specOf(c), paint: c.paint, tyre: c.fitted, condition: { damage: c.damage, lamps: c.lamps, wear: c.tyres[c.fitted] ?? 0, handicap: this.s.injury?.severity ?? 0 } });
     }
     if (a.kind === 'race') entries.push(...a.offer.rivals.map((id) => driver(this.racer(id))));
     if (a.kind === 'watch') entries.push(...a.match.racers.map((id) => driver(this.racer(id))));
     const grid = this.grid(entries.length, a.kind !== 'watch');
     entries.forEach((e, i) => { e.slot = grid[i]; });
-    const base: RaceConfig = { seed: pass.seed, length: pass.length, direction: venue.direction, road: pass.road ?? 'tarmac', conditions, entries, sites: this.sites(venue) };
+    const base: RaceConfig = { seed: pass.seed, length: pass.length, direction: venue.direction, road: pass.road ?? 'tarmac', coast: pass.coast, conditions, entries, sites: this.sites(venue) };
     if (a.kind === 'spotter') base.limit = Math.round(pass.length / 10.5 + 12);
     else if (a.kind === 'safety') {
       base.target = a.run.target;
@@ -385,7 +413,13 @@ export class Career {
       base.sites = rollSites(new Rng(`${this.s.run}:jam:${this.s.day}`), pass.length, 1.6).filter((x) => x.kind === 'traffic' || x.kind === 'oncoming' || x.kind === 'cyclist' || x.kind === 'police');
     } else if (a.kind !== 'watch') base.known = this.spotted(venue) ?? [];
     if (a.kind === 'watch') base.crowd = B.CROWD_SIZE(this.r);
-    if (a.kind === 'race') base.crowd = Math.min(1, B.CROWD_SIZE(this.r) * (a.offer.kind === 'pro' ? 1.8 : a.offer.kind === 'meet' ? 0.7 : 1) + B.DRIFTER.crowd * this.known('Drifter'));
+    if (a.kind === 'race') base.crowd = Math.min(1, B.CROWD_SIZE(this.r) * (a.offer.kind === 'pro' ? 1.8 : a.offer.kind === 'meet' ? 0.7 : 1) + B.DRIFTER.crowd * this.known('Drifter') + (a.offer.mode === 'drift' ? 0.25 : 0));
+    if (a.kind === 'race' && a.offer.mode) {
+      base.mode = a.offer.mode;
+      base.target = a.offer.target;
+      // A rally closes the road. What is wrong with the surface stays wrong.
+      if (a.offer.mode !== 'drift') base.sites = base.sites!.filter((x) => x.kind === 'pothole' || x.kind === 'sand' || x.kind === 'spill');
+    }
     return base;
   }
 
@@ -444,9 +478,10 @@ export class Career {
     const prize = made && !rude ? o.prizes[pos] ?? 0 : 0;
     s.money += prize;
     s.stats.best = Math.max(s.stats.best, prize - o.stake);
-    const gain = rude ? B.REP_WRECK : made ? o.rep[pos] : out.player?.wrecked ? B.REP_WRECK : 0;
+    const dq = out.player?.dq, gain = rude || dq ? B.REP_WRECK : made ? o.rep[pos] : out.player?.wrecked ? B.REP_WRECK : 0;
     s.rep = Math.max(0, s.rep + gain);
-    rep.title = won ? 'You win' : made ? `${ordinal(pos + 1)} of ${n}` : 'Did not finish';
+    rep.title = won ? 'You win' : made ? `${ordinal(pos + 1)} of ${n}` : dq ? 'Disqualified' : 'Did not finish';
+    if (dq) rep.notes.push(`${dq}. The marshals were not amused.`);
     rep.tone = won ? 'good' : made ? 'flat' : 'bad';
     if (o.stake) rep.lines.push(['Stake', cash(-o.stake)]);
     rep.lines.push(['Prize', prize ? cash(prize) : '$0'], ['Reputation', signed(gain)]);
@@ -467,7 +502,7 @@ export class Career {
         rep.notes.push(`${s.region.pro.name} will give you another go in ${days(B.PRO_COOLDOWN)}.`);
       }
     }
-    if (won && o.kind !== 'pro') this.note(`Won ${o.kind === 'meet' ? 'the meet' : `$${prize}`} on ${s.region.passes[o.pass].name}.`);
+    if (won && o.kind !== 'pro') this.note(`Won ${o.mode ? `the ${o.title.toLowerCase()}` : o.kind === 'meet' ? 'the meet' : `$${prize}`} on ${s.region.passes[o.pass].name}.`);
     this.record(o, out, rep);
   }
 
@@ -727,7 +762,7 @@ export class Career {
   line(v: Venue): RacingLine {
     const p = this.s.region.passes[v.pass], key = `${p.seed}${v.direction}`;
     let l = this.lines.get(key);
-    if (!l) this.lines.set(key, (l = new RacingLine(new Track({ seed: p.seed, length: p.length, direction: v.direction, road: p.road ?? 'tarmac' }))));
+    if (!l) this.lines.set(key, (l = new RacingLine(new Track({ seed: p.seed, length: p.length, direction: v.direction, road: p.road ?? 'tarmac', coast: p.coast }))));
     return l;
   }
   private surface(v: Venue) { return new RoadSurface(this.conditions(v.time), this.s.region.passes[v.pass].seed, this.line(v).track); }

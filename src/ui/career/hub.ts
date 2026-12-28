@@ -8,6 +8,7 @@ import { formatTime, h, svg } from '../dom';
 import { fogOn } from '../../sim/fog';
 import { ANIMAL_NAME, COUNTRIES, countryOf, ROAD_NAME, speedText, type CountryId } from '../../sim/country';
 import { fogPaths, loosePaths, routePath } from '../hud';
+import { hex, paintShop } from '../paintShop';
 
 type Tab = 'tonight' | 'garage' | 'dealer' | 'region';
 const FOG = { valley: 'fog in the valleys', bank: 'a band of fog half way up', cloud: 'cloud on the tops' } as const;
@@ -70,7 +71,7 @@ export class Hub {
   }
   private place(v: Venue) {
     const p = this.c.s.region.passes[v.pass];
-    return `${p.name}, ${(p.length / 1000).toFixed(1)} km ${v.direction}, ${v.time}${p.road && p.road !== 'tarmac' ? `, ${ROAD_NAME[p.road].toLowerCase()}` : ''}`;
+    return `${p.name}, ${(p.length / 1000).toFixed(1)} km ${v.direction}, ${v.time}${p.coast ? ', by the sea' : ''}${p.road && p.road !== 'tarmac' ? `, ${ROAD_NAME[p.road].toLowerCase()}` : ''}`;
   }
   /** What they think of you, if they think anything. */
   private feeling(r: Racer) {
@@ -127,7 +128,7 @@ export class Hub {
     return h('section', { class: `card ${o.kind}${why ? ' shut' : ''}` },
       h('div', { class: 'card-head' }, h('h3', {}, o.title), o.rule.kind !== 'open' && h('span', { class: 'rule' }, ruleLabel(o.rule))),
       h('p', {}, this.place(o)), h('ul', { class: 'who' }, ...o.rivals.map((id) => this.who(this.c.racer(id)))), this.terms(o), o.note && h('p', { class: 'small-print' }, o.note),
-      h('div', { class: 'actions' }, h('button', { type: 'button', disabled: !!why, 'data-key': `offer-${o.id}`, onclick: () => this.act.go({ kind: 'race', offer: o }, false) }, why ?? 'Race'), !why && this.spotter(o, o.id)));
+      h('div', { class: 'actions' }, h('button', { type: 'button', disabled: !!why, 'data-key': `offer-${o.id}`, onclick: () => this.act.go({ kind: 'race', offer: o }, false) }, why ?? (o.mode ? 'Enter' : 'Race')), !why && this.spotter(o, o.id)));
   }
 
   /** Go and look at the road first. */
@@ -165,7 +166,7 @@ export class Hub {
 
   private garage(): Node[] {
     const { c } = this, { s } = c, out: Node[] = [];
-    out.push(h('div', { class: 'cars' }, ...s.cars.map((x) => carButton(specOf(x), x.job ? `Workshop, ${days(x.job.days)}` : damageOf(x) > 0.02 ? `${Math.round(damageOf(x) * 100)}% damaged` : 'Ready', x.uid === s.active, () => this.try(() => { s.active = x.uid; }, true), `car-${x.uid}`)),
+    out.push(h('div', { class: 'cars' }, ...s.cars.map((x) => carButton(specOf(x), x.job ? `Workshop, ${days(x.job.days)}` : damageOf(x) > 0.02 ? `${Math.round(damageOf(x) * 100)}% damaged` : 'Ready', x.uid === s.active, () => this.try(() => { s.active = x.uid; }, true), `car-${x.uid}`, x.paint?.color)),
       ...Array.from({ length: s.slots - s.cars.length }, () => h('div', { class: 'slot' }, 'Empty space'))));
     if (s.slots < B.MAX_SLOTS) out.push(h('p', { class: 'line' }, h('span', {}, `Room for ${s.slots === 1 ? 'one car' : `${s.slots} cars`}.`), this.buy(`Rent another space, ${money(B.SLOT_COST[s.slots - 1])}`, B.SLOT_COST[s.slots - 1], () => c.buySlot(), 'slot')));
     const car = c.car;
@@ -185,6 +186,7 @@ export class Hub {
       return h('div', {}, h('b', {}, u.name, ' ', h('i', { class: 'pips', 'aria-label': `level ${have} of ${u.levels.length}` }, '●'.repeat(have) + '○'.repeat(u.levels.length - have))),
         h('span', {}, next ?? 'Nothing left to add'), next ? this.buy(`${money(cost)}, ${days(u.days[have])}`, cost, () => c.upgrade(car, u.id), `up-${u.id}`, busy) : null);
     })));
+    out.push(h('h3', {}, 'Paint'), paintShop(car.paint, carById(car.carId).color, (p) => this.try(() => { if (p) car.paint = p; else delete car.paint; }, true), busy));
     out.push(h('p', { class: 'line' }, h('span', {}, 'A buyer would give you'), h('button', { type: 'button', disabled: busy, 'data-key': 'sell', onclick: () => { if (this.sure === car.uid) this.try(() => c.sell(car), true); else { this.sure = car.uid; this.build(); } } }, this.sure === car.uid ? 'Really sell it?' : `Sell, ${money(valueOf(car))}`)));
     return out;
   }
@@ -217,7 +219,7 @@ export class Hub {
         const { track } = c.line({ pass: i, direction: 'downhill', time: 'night' }), { d, at } = routePath(track, 70, 110, 5), mist = fogPaths(track, fogOn(track, c.conditions('night')), at);
         const best = (dir: string) => s.records[recordKey(p.seed, dir)];
         return h('div', {}, svg(`<svg viewBox="0 0 70 110" aria-hidden="true">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/>${loosePaths(track, at)}</svg>`), h('b', {}, p.name),
-          h('span', {}, `${(p.length / 1000).toFixed(1)} km, ${track.corners.filter((k) => k.kind === 'hairpin').length} hairpins`), p.road && p.road !== 'tarmac' && h('span', {}, ROAD_NAME[p.road]), h('span', {}, `Down ${best('downhill') ? formatTime(best('downhill')) : '-'}`), h('span', {}, `Up ${best('uphill') ? formatTime(best('uphill')) : '-'}`));
+          h('span', {}, `${(p.length / 1000).toFixed(1)} km, ${track.corners.filter((k) => k.kind === 'hairpin').length} hairpins`), p.road && p.road !== 'tarmac' && h('span', {}, ROAD_NAME[p.road]), p.coast && h('span', {}, 'By the sea'), h('span', {}, `Down ${best('downhill') ? formatTime(best('downhill')) : '-'}`), h('span', {}, `Up ${best('uphill') ? formatTime(best('uphill')) : '-'}`));
       })),
       h('h2', {}, 'Drivers'), h('p', {}, 'The bar is how good you reckon they are. Race or watch them to narrow it down.'),
       h('ul', { class: 'who roster' }, ...[s.region.pro, ...[...s.region.racers].sort((a, b) => b.reputed - a.reputed)].map((r) => {
@@ -251,8 +253,8 @@ function statList(s: CarSpec, car: OwnedCar) {
   const base = carById(car.carId), row = (k: string, v: string, was: string) => [h('dt', {}, k), h('dd', {}, v, v !== was && h('small', {}, `was ${was}`))];
   return h('dl', { class: 'stats' }, ...row('Class', carClass(s), carClass(base)), ...row('Power', `${peakPower(s)} PS`, `${peakPower(base)} PS`), ...row('Weight', `${Math.round(s.mass)} kg`, `${Math.round(base.mass)} kg`), ...row('Body roll', `${s.rollPerG.toFixed(1)}° per g`, `${base.rollPerG.toFixed(1)}° per g`), ...row('Drive', s.drivetrain, s.drivetrain));
 }
-function carButton(s: CarSpec, state: string, on: boolean, f: () => void, key: string) {
-  return h('button', { type: 'button', class: 'car', 'aria-pressed': on, 'data-key': key, style: `--paint:#${s.color.toString(16).padStart(6, '0')}`, onclick: f }, h('b', {}, s.name), h('span', {}, `Class ${carClass(s)} ${s.drivetrain}`), h('span', {}, state));
+function carButton(s: CarSpec, state: string, on: boolean, f: () => void, key: string, color = s.color) {
+  return h('button', { type: 'button', class: 'car', 'aria-pressed': on, 'data-key': key, style: `--paint:${hex(color)}`, onclick: f }, h('b', {}, s.name), h('span', {}, `Class ${carClass(s)} ${s.drivetrain}`), h('span', {}, state));
 }
 
 // --- Other career screens --------------------------------------------------------------

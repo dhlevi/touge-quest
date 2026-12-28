@@ -65,5 +65,8 @@ export const MAX_GRUDGE = 3;
 /** Days for a grudge to cool by one. */
 export const GRUDGE_COOLS = 6;
 
+/** Something other than a straight race: chance per night, and what it pays against a stake. */
+export const EVENT = { chance: 0.42, stake: 0.5, purse: 0.9 };
+
 /** Spectators and side bets add this share of the stake to the winner's take. */
 export const CROWD = 0.7;

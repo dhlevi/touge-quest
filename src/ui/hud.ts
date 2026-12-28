@@ -76,8 +76,11 @@ export class Hud {
 
   /** Rewinds left, or null when they don't apply. */
   rewinds: number | null = null;
-  /** Shown under the clock, e.g. while watching a replay. */
-  tag = '';
+  /** Watching a recording: show everything that was there, and leave out advice. */
+  replay = false;
+  private flash: { text: string; until: number } | null = null;
+  /** A word about something that is not part of the race, such as the camera. */
+  say(text: string) { this.flash = { text, until: performance.now() + 1400 }; }
 
   constructor(private race: Race) {
     const { track } = race;
@@ -163,7 +166,7 @@ export class Hud {
 
   /** Hazards you know about, what you have just been told, and how the job is going. */
   private roadside(focus: number) {
-    const { race } = this, e = race.entries[focus], s = e.car.proj.s, known = e.ai && !this.tag ? [] : race.road.sites.filter((x) => race.knows(x.id));
+    const { race } = this, e = race.entries[focus], s = e.car.proj.s, known = e.ai && !this.replay ? [] : race.road.sites.filter((x) => race.knows(x.id));
     const at = (x: (typeof known)[number]) => x.kind === 'oncoming' && x.s < s ? Infinity : x.s - s;
     const next = known.filter((x) => at(x) > -8 && at(x) < 60 + e.car.speed * 4 && !(x.bodies.length && x.bodies.every((b) => b.gone))).sort((a, b) => at(a) - at(b))[0];
     this.q.get('hazard')!.classList.toggle('on', !!next && !e.out && e.finishTime === null);
@@ -172,11 +175,12 @@ export class Hud {
     if (marks !== this.marks) { this.marks = marks; this.q.get('sites')!.innerHTML = marks; }
 
     const note = race.notices.filter((n) => race.time - n.time < 2.6).at(-1), el = this.q.get('toast')!;
-    this.text('toast', note?.text ?? '');
-    el.setAttribute('class', `toast ${note?.tone ?? ''}`);
+    if (this.flash && performance.now() > this.flash.until) this.flash = null;
+    this.text('toast', this.flash?.text ?? note?.text ?? '');
+    el.setAttribute('class', `toast ${this.flash ? '' : note?.tone ?? ''}`);
 
     const out: string[] = [];
-    if (this.tag) out.push(this.tag);
+    if (race.mode !== 'race' && race.time < 6 && !this.replay) out.push({ drift: 'Most drift points wins', rally: 'Fastest run wins', regularity: 'Closest to the average wins' }[race.mode]);
     if (race.config.limit) {
       const seeing = race.road.sites.some((x) => { const n = race.looked[x.id] ?? 0; return n > 0 && n < LOOK_TIME && x.s > s - 4; });
       out.push(`${known.length} marked`, `${Math.max(0, Math.ceil(race.config.limit - Math.max(0, race.time)))} s of evening left`, seeing ? 'Something ahead...' : race.clear < 0.35 ? 'Too fast to see much' : '');
@@ -208,6 +212,26 @@ export class Hud {
   private gap(e: Entry) {
     const { race } = this;
     const el = this.q.get('gap')!;
+    if (race.mode === 'drift') {
+      const total = (x: Entry) => Math.round(x.driftScore + x.driftChain), pos = race.standings().indexOf(e), best = race.entries.filter((x) => x !== e && !x.out).sort((a, b) => total(b) - total(a))[0];
+      this.text('gap', `${total(e).toLocaleString('en')} points${best ? `, ${best.name} ${total(best).toLocaleString('en')}` : ''}`);
+      el.classList.toggle('behind', pos > 0);
+      return;
+    }
+    if (race.mode === 'regularity') {
+      const gone = e.car.proj.s - race.track.startS, { country: c } = race;
+      this.text('gap', race.time > 3 ? `Average ${speedIn(c, gone / (race.time + e.penalty)).toFixed(0)}, aim for ${speedIn(c, race.config.target!).toFixed(0)} ${speedUnit(c)}` : `Average ${speedIn(c, race.config.target!).toFixed(0)} ${speedUnit(c)}`);
+      el.classList.remove('behind');
+      return;
+    }
+    if (race.mode === 'rally' && race.entries.length > 1) {
+      // Everyone set off at the same moment in their own world, so the gap on the road is a gap in time.
+      const o = race.entries.filter((x) => x !== e && !x.out).sort((a, b) => b.car.proj.s - a.car.proj.s)[0], pos = race.standings().indexOf(e);
+      const lead = o && o.finishTime === null ? (e.car.proj.s - o.car.proj.s) / Math.max(8, (e.car.speed + o.car.speed) / 2) : null;
+      this.text('gap', lead === null ? `${Math.round(race.progress(e) * 100)}% done` : `${pos + 1} of ${race.entries.length}, ${Math.abs(lead).toFixed(1)} s ${lead >= 0 ? 'up on' : 'down on'} ${o.name}`);
+      el.classList.toggle('behind', lead !== null && lead < 0);
+      return;
+    }
     if (race.entries.length > 2) {
       const order = race.standings(), pos = order.indexOf(e), ahead = order[pos - 1], behind = order[pos + 1], near = ahead ?? behind;
       const dist = Math.abs(near.car.proj.s - e.car.proj.s).toFixed(0), me = e.ai ? `${e.name}: ` : '';

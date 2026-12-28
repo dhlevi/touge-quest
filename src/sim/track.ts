@@ -15,11 +15,14 @@ export const DS = 2;
 export const SHOULDER = 1.3;
 const RUN_UP = 50;
 const RUN_OFF = 170;
+/** Height of the sea beside a coast road, and how deep it gets. */
+export const SEA_LEVEL = 0;
+const SEABED = -6;
 
 export type Barrier = 'none' | 'rail' | 'wall';
 export type Direction = 'downhill' | 'uphill';
 
-export interface TrackOptions { seed: string; length: number; direction: Direction; /** Left out: perfectly smooth tarmac. */ road?: RoadKind }
+export interface TrackOptions { seed: string; length: number; direction: Direction; /** Left out: perfectly smooth tarmac. */ road?: RoadKind; /** Runs along a shore instead of down a mountain. */ coast?: boolean }
 /** A crest or a dip across the whole road. */
 export interface Bump { s: number; length: number; /** Metres, up or down. */ height: number }
 
@@ -77,6 +80,8 @@ export class Track {
   loose: Float64Array | null = null;
   looseShare = 0;
   bumps: Bump[] = [];
+  /** Which way the sea lies along z, or 0 inland. */
+  readonly sea: -1 | 0 | 1;
   terrain!: Terrain;
 
   constructor(opts: TrackOptions) {
@@ -85,7 +90,8 @@ export class Track {
     this.road = opts.road ?? 'tarmac';
     this.fallSign = opts.direction === 'downhill' ? -1 : 1;
     const rng = new Rng(`${opts.seed}:${opts.direction}:road`);
-    const pts = layoutRoad(rng, opts.length + RUN_UP + RUN_OFF);
+    this.sea = opts.coast ? new Rng(`${opts.seed}:sea`).sign() : 0;
+    const pts = layoutRoad(rng, opts.length + RUN_UP + RUN_OFF, this.sea);
     const n = (this.n = pts.length);
     this.length = (n - 1) * DS;
     this.finishS = this.length - RUN_OFF;
@@ -107,6 +113,15 @@ export class Track {
 
   private buildElevation(rng: Rng) {
     const { n, y, x } = this;
+    if (this.sea) {
+      // A corniche: up over the headlands, down to the coves, and never far above the water.
+      const climb = this.fallSign * Math.min(20, 0.016 * this.length), a = rng.range(2.6, 3.8), b = rng.range(0.9, 1.5), p = rng.range(0, 6), q = rng.range(0, 6);
+      for (let i = 0; i < n; i++) y[i] = (climb * i) / (n - 1) + a * Math.sin((i * DS) / 88 + p) + b * Math.sin((i * DS) / 37 + q);
+      const low = Math.min(...y), lift = SEA_LEVEL + rng.range(5, 8);
+      for (let i = 0; i < n; i++) y[i] += lift - low;
+      this.regrade();
+      return;
+    }
     const avgGrade = rng.range(0.055, 0.075);
     const progress = Math.max(x[n - 1] - x[0], 1);
     const slope = (avgGrade * this.length) / progress;
@@ -196,10 +211,16 @@ export class Track {
   private buildBarriers(rng: Rng) {
     const { n, heading } = this;
     // Which side falls away? Right-hand vector is (-sin h, cos h), and the mountain falls along x.
-    const fall = boxBlur(Float64Array.from(heading, (h) => -Math.sin(h) * -this.fallSign), 6);
+    const fall = boxBlur(Float64Array.from(heading, (h) => (this.sea ? Math.cos(h) * this.sea : -Math.sin(h) * -this.fallSign)), 6);
     for (let i = 0; i < n; i++) {
       this.barriers[1][i] = fall[i] < -0.3 ? 'wall' : 'rail';
       this.barriers[0][i] = fall[i] > 0.3 ? 'wall' : 'rail';
+    }
+    // By the sea the cutting opens out wherever the hillside eases off.
+    if (this.sea) for (const side of this.barriers) for (let i = rng.int(20, 60); i < n;) {
+      const len = rng.int(15, 45);
+      for (let j = i; j < Math.min(n, i + len); j++) if (side[j] === 'wall') side[j] = 'rail';
+      i += len + rng.int(30, 90);
     }
     // Budget cuts: some of the guardrail was never built.
     for (const side of this.barriers) {
@@ -226,6 +247,16 @@ export class Track {
     const h = new Float32Array(nx * nz), dist = new Float32Array(nx * nz);
     const noise = makeNoise2(hashString(this.seed + ':terrain'));
     const STEP = 4;
+    // How far inland the road gets at each x. Seaward of that the land falls away, so a road
+    // that ducks inland round a hairpin leaves a cove or a ravine between its two legs.
+    let inland = new Float64Array(nx);
+    if (this.sea) {
+      inland.fill(NaN);
+      for (let i = 0; i < n; i++) { const k = clamp(Math.round((x[i] - x0) / cell), 0, nx - 1), v = z[i] * this.sea; if (!(inland[k] <= v)) inland[k] = v; }
+      for (let k = 1; k < nx; k++) if (Number.isNaN(inland[k])) inland[k] = inland[k - 1];
+      for (let k = nx - 2; k >= 0; k--) if (Number.isNaN(inland[k])) inland[k] = inland[k + 1];
+      inland = boxBlur(inland, 1);
+    }
     for (let iz = 0; iz < nz; iz++) {
       for (let ix = 0; ix < nx; ix++) {
         const px = x0 + ix * cell, pz = z0 + iz * cell;
@@ -238,12 +269,17 @@ export class Track {
           // Offset along the fall line, saturating so far slopes don't run away.
           const e = dx / (1 + Math.abs(dx) / 45);
           sw += w;
-          sh += w * (y[i] + this.fallSign * 0.95 * e);
+          sh += w * (y[i] + (this.sea ? 0 : this.fallSign * 0.95 * e));
         }
         const p = this.projectNear(px, pz, bi, STEP + 1);
         const out = Math.abs(p.d) - p.edge;
         const rough = (noise(px / 38, pz / 38) - 0.5) * 16 + (noise(px / 11, pz / 11) - 0.5) * 4;
-        const natural = sh / sw + rough * smoothstep(4, 40, out);
+        let natural = sh / sw + rough * smoothstep(4, 40, out);
+        if (this.sea) {
+          const off = pz * this.sea - inland[ix];
+          natural += off > 0 ? -1.15 * Math.min(off, 1.6 * Math.max(0, out)) : 0.8 * (-off / (1 - off / 70));
+          if (natural < SEA_LEVEL) natural = SEABED * (1 - Math.exp((natural - SEA_LEVEL) / 7));
+        }
         const k = iz * nx + ix;
         // Past either end of the road the projection is clamped, so use true distance there.
         const trueD = Math.sqrt(best);
@@ -263,6 +299,9 @@ export class Track {
     const u = fx - ix, v = fz - iz, k = iz * t.nx + ix;
     return lerp(lerp(t.h[k], t.h[k + 1], u), lerp(t.h[k + t.nx], t.h[k + t.nx + 1], u), v);
   }
+
+  /** Whether there is water here rather than land. */
+  inSea(px: number, pz: number): boolean { return this.sea !== 0 && this.terrainHeight(px, pz) < SEA_LEVEL; }
 
   /** Height of whatever you would land on. */
   groundHeight(px: number, pz: number, hint: number): number {
@@ -444,6 +483,32 @@ const SECTIONS: { weight: number; build: Section }[] = [
   },
 ];
 
+/** What a coast road is made of. `sea` is the sign of the headings that point at the water. */
+const shore = (sea: number): typeof SECTIONS => [
+  { // Into a ravine, round the bridge at the back of it, and out again.
+    weight: 2.6,
+    build: (pts, rng) => {
+      const leg = rng.range(12, 55), steep = rng.range(58, 80) * RAD;
+      turnTo(pts, -sea * steep, rng.range(24, 44));
+      straight(pts, leg);
+      turnTo(pts, sea * steep, rng.range(13.5, 21));
+      straight(pts, leg * rng.range(0.7, 1.1));
+      turnTo(pts, sea * rng.range(-10, 20) * RAD, rng.range(26, 48));
+    },
+  },
+  { // Out round a headland.
+    weight: 2.2,
+    build: (pts, rng) => {
+      turnTo(pts, sea * rng.range(28, 58) * RAD, rng.range(36, 75));
+      straight(pts, rng.range(0, 30));
+      turnTo(pts, -sea * rng.range(28, 58) * RAD, rng.range(30, 80));
+      straight(pts, rng.range(0, 25));
+      turnTo(pts, sea * rng.range(-15, 15) * RAD, rng.range(40, 80));
+    },
+  },
+  { ...SECTIONS[1], weight: 2 }, { ...SECTIONS[2], weight: 1.4 }, { ...SECTIONS[4], weight: 1 },
+];
+
 function crowded(pts: Pt[], from: number): boolean {
   const skip = Math.ceil(75 / DS);
   for (let i = from; i < pts.length; i += 2) {
@@ -455,20 +520,21 @@ function crowded(pts: Pt[], from: number): boolean {
   return false;
 }
 
-function layoutRoad(rng: Rng, total: number): Pt[] {
+function layoutRoad(rng: Rng, total: number, sea = 0): Pt[] {
+  const sections = sea ? shore(sea) : SECTIONS;
   const count = Math.round(total / DS) + 1;
   let pts: Pt[] = [{ x: 0, z: 0, h: 0, k: 0 }];
   straight(pts, RUN_UP + 40);
-  const weightSum = SECTIONS.reduce((a, s) => a + s.weight, 0);
+  const weightSum = sections.reduce((a, s) => a + s.weight, 0);
   let last = -1;
   while (pts.length < count) {
     let placed = false;
     for (let attempt = 0; attempt < 24 && !placed; attempt++) {
       let w = rng.next() * weightSum, idx = 0;
-      while (w > SECTIONS[idx].weight) w -= SECTIONS[idx++].weight;
+      while (w > sections[idx].weight) w -= sections[idx++].weight;
       if (idx === last && idx > 1) continue;
       const next = pts.slice();
-      SECTIONS[idx].build(next, rng);
+      sections[idx].build(next, rng);
       if (crowded(next, pts.length)) continue;
       pts = next;
       last = idx;

@@ -6,26 +6,33 @@ import { Audio } from './audio';
 import { Career, outcomeOf, venueOf, type Activity, type Report, type State as CareerState } from './career/career';
 import { damageOf, specOf } from './career/garage';
 import { sensibleTyre } from './career/world';
+import { carById } from './sim/cars';
+import { RoadSurface } from './sim/conditions';
 import { countryOf } from './sim/country';
+import { RacingLine } from './sim/driver';
+import { Track } from './sim/track';
 import { rollSites } from './sim/hazards';
 import { Rng } from './sim/rng';
 import { Input } from './input';
-import { CAMERA_MODES, SPEED_FX, View } from './render/view';
+import { CAMERA_MODES, CAMERA_NAME, REPLAY_CAMERAS, SPEED_FX, View, type CameraMode } from './render/view';
+import { photoBar, ReplayBar } from './ui/replayBar';
+import { neutral } from './sim/vehicle';
+import { clamp } from './sim/math';
 import { RIVALS } from './sim/names';
 import { atMost } from './render/guideLine';
 import type { LineMode } from './sim/guide';
 import { Recording, Rewinder } from './sim/replay';
 import { label } from './keys';
 import { openKeys } from './ui/keyPanel';
-import { Race, SIM_DT, simulate, type RaceConfig } from './sim/race';
+import { Race, regularityTarget, SIM_DT, simulate, type RaceConfig } from './sim/race';
 import { ending, Hub, newCareer, reportCard } from './ui/career/hub';
-import { formatTime, h } from './ui/dom';
+import { h } from './ui/dom';
 import { Hud } from './ui/hud';
 import { DEFAULT_SETUP, drivingOptions, Menu, type Setup } from './ui/menu';
-import { results } from './ui/results';
+import { averages, results, scoreText } from './ui/results';
 
 type State = 'menu' | 'racing' | 'paused' | 'results';
-const STORE = 'touge-quest:setup', CAREER = 'touge-quest:career';
+const STORE = 'touge-quest:setup', CAREER = 'touge-quest:career', CAMERA = 'touge-quest:camera';
 
 function read<T>(key: string): T | null {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; }
@@ -56,7 +63,13 @@ class Game {
   private rewindsLeft = 0;
   private wantReset = false;
   /** Set while watching a recording: where it is up to, and what to do afterwards. */
-  private replaying: { rec: Recording; step: number; done: () => void } | null = null;
+  private replaying: { rec: Recording; step: number; done: () => void; bar: ReplayBar; tape: Rewinder; speed: number; still: boolean; /** Step being wound to. */ goal: number | null } | null = null;
+  /** Set while taking a picture of a paused race: puts everything back. */
+  private leavePhoto: (() => void) | null = null;
+  private pad = neutral();
+  private padWas = { hold: false, side: 0 };
+  /** The angle to go back to after a replay. */
+  private drivingCamera: CameraMode = 'follow';
   private scene = '';
   private acc = 0;
   private last = performance.now();
@@ -67,9 +80,15 @@ class Game {
   constructor() {
     this.setup = { ...DEFAULT_SETUP, ...read<Partial<Setup>>(STORE) };
     this.menu = new Menu(this.setup, () => this.changed(), () => this.start(), () => this.title());
+    const cam = read<{ mode?: CameraMode; zoom?: number; tilt?: number }>(CAMERA);
+    if (cam) { if (cam.mode && CAMERA_MODES.includes(cam.mode)) this.view.mode = cam.mode; this.view.tune.zoom = clamp(Number(cam.zoom) || 1, 0.5, 1.7); this.view.tune.tilt = clamp(Number(cam.tilt) || 0, -0.5, 0.6); }
+    this.watchMouse();
     this.input.onAction = (a) => {
+      if (this.leavePhoto) { if (a === 'pause' || a === 'photo') this.leavePhoto(); else this.aim(a); return; }
       if (a === 'mute') this.audio.toggleMute();
-      if (a === 'camera') this.view.mode = CAMERA_MODES[(CAMERA_MODES.indexOf(this.view.mode) + 1) % CAMERA_MODES.length];
+      if (a === 'camera' && this.state !== 'menu') { const list = this.replaying ? REPLAY_CAMERAS : CAMERA_MODES; this.useCamera(list[(list.indexOf(this.view.mode) + 1) % list.length]); }
+      if (a === 'photo' && this.replaying) this.ui.classList.toggle('bare');
+      if (this.state !== 'menu') this.aim(a);
       if (a === 'line') {
         this.setup.racingLine = this.nextLine();
         this.view.line = atMost(this.setup.racingLine, this.lineCap);
@@ -84,6 +103,83 @@ class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'racing') this.pause(); });
     this.title();
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // --- Cameras ---------------------------------------------------------------------
+
+  private useCamera(mode: CameraMode) {
+    if (mode === 'free') this.view.startFlying(); else this.view.mode = mode;
+    this.replaying?.bar.camera(mode);
+    this.hud?.say(`${CAMERA_NAME[mode]} camera`);
+    this.keepCamera();
+  }
+  /** Zoom and tilt keys. */
+  private aim(a: string) {
+    if (a === 'zoomIn') this.view.zoomBy(0.9); else if (a === 'zoomOut') this.view.zoomBy(1 / 0.9);
+    else if (a === 'tiltUp') this.view.tiltBy(-0.08); else if (a === 'tiltDown') this.view.tiltBy(0.08); else return;
+    this.keepCamera();
+  }
+  private keepCamera() {
+    // What you do to a replay or a picture is not how you want to drive.
+    if (this.replaying || this.leavePhoto) return;
+    this.drivingCamera = this.view.mode;
+    write(CAMERA, { mode: this.drivingCamera, ...this.view.tune });
+  }
+  private watchMouse() {
+    let from: { x: number; y: number } | null = null;
+    const busy = (e: Event) => this.state === 'menu' || (e.target instanceof Element && !!e.target.closest('.overlay, .replay-bar'));
+    addEventListener('wheel', (e) => { if (busy(e)) return; this.view.zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * 0.0012)); this.keepCamera(); }, { passive: true });
+    addEventListener('pointerdown', (e) => {
+      if (this.view.mode !== 'free') this.ui.classList.remove('bare');
+      if (!busy(e) && this.view.mode === 'free') from = { x: e.clientX, y: e.clientY };
+    });
+    addEventListener('pointermove', (e) => {
+      if (!from) return;
+      this.view.turn((e.clientX - from.x) * 0.004, -(e.clientY - from.y) * 0.004);
+      from = { x: e.clientX, y: e.clientY };
+    });
+    for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => { from = null; });
+  }
+  /** Keys and pad while nobody is driving: fly the free camera, or run the replay. */
+  private operate(dt: number) {
+    const { pad, padWas, replaying: r } = this, free = this.view.mode === 'free';
+    this.input.read(dt, pad);
+    const up = this.input.lift();
+    if (free) {
+      const v = dt * 22;
+      this.view.move((pad.throttle - pad.brake) * v, pad.steer * v, up * v);
+      this.view.turn(this.input.look.x * dt * 1.8, -this.input.look.y * dt * 1.3);
+    }
+    const side = Math.abs(pad.steer) > 0.05 ? Math.sign(pad.steer) : 0;
+    if (r) {
+      if (pad.handbrake && !padWas.hold) r.bar.toggle();
+      if (!free && side && side !== padWas.side) r.bar.skip(side * 5);
+      if (!free && pad.shift) r.bar.faster(pad.shift);
+    }
+    this.padWas = { hold: pad.handbrake, side };
+  }
+  private async savePicture() {
+    const blob = await this.view.picture();
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    h('a', { href: url, download: `touge-quest-${this.race.config.seed}-${Math.round(this.race.time * 10)}.png` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  /** Walk round a paused race with a camera. */
+  private takePhoto() {
+    const overlay = this.ui.querySelector<HTMLElement>('.pause'), hud = this.hud?.el, mode = this.view.mode;
+    const bar = photoBar(() => void this.savePicture(), () => this.leavePhoto?.());
+    this.leavePhoto = () => {
+      this.leavePhoto = null;
+      bar.remove();
+      this.view.mode = mode;
+      for (const e of [overlay, hud]) if (e) e.hidden = false;
+      overlay?.querySelector<HTMLElement>('.go')?.focus();
+    };
+    for (const e of [overlay, hud]) if (e) e.hidden = true;
+    (document.activeElement as HTMLElement | null)?.blur();
+    this.view.startFlying();
+    this.ui.append(bar);
   }
 
   // --- Screens ---------------------------------------------------------------------
@@ -146,23 +242,29 @@ class Game {
   private careerScene() {
     const c = this.career!, { s } = c, car = c.car ?? s.lot[0]?.car;
     if (!car) return;
-    const pass = s.region.passes[s.day % 5], key = [s.region.index, s.day, car.uid, damageOf(car).toFixed(2)].join();
+    const pass = s.region.passes[s.day % 5], key = [s.region.index, s.day, car.uid, damageOf(car).toFixed(2), JSON.stringify(car.paint)].join();
     this.setScene(key, {
-      seed: pass.seed, length: pass.length, direction: 'downhill', road: pass.road ?? 'tarmac', conditions: c.conditions('dusk'),
-      entries: [{ carId: car.carId, spec: specOf(car), tyre: car.fitted, condition: { damage: car.damage, lamps: car.lamps, wear: 0, handicap: 0 } }],
+      seed: pass.seed, length: pass.length, direction: 'downhill', road: pass.road ?? 'tarmac', coast: pass.coast, conditions: c.conditions('dusk'),
+      entries: [{ carId: car.carId, spec: specOf(car), paint: car.paint, tyre: car.fitted, condition: { damage: car.damage, lamps: car.lamps, wear: 0, handicap: 0 } }],
     });
   }
 
   // --- Racing ------------------------------------------------------------------------
 
+  /** A fair average for the chosen car on the chosen road. */
+  private quickTarget(): number {
+    const s = this.setup, road = new Track({ seed: s.seed, length: s.length, direction: s.direction, road: s.road, coast: s.coast }), country = countryOf(s.country);
+    return regularityTarget(new RacingLine(road), new RoadSurface({ country: s.country, weather: s.weather, time: s.time, season: s.season, ...(s.fog !== 'none' && { fog: s.fog }) }, s.seed, road), sensibleTyre(s.weather, s.road), carById(s.carId), country.mph);
+  }
   private quickConfig(): RaceConfig {
     const s = this.setup, rival = s.rival === 'none' ? null : RIVALS[s.rival];
     return {
-      seed: s.seed, length: s.length, direction: s.direction, road: s.road,
+      seed: s.seed, length: s.length, direction: s.direction, road: s.road, coast: s.coast,
       conditions: { country: s.country, weather: s.weather, time: s.time, season: s.season, ...(s.fog !== 'none' && { fog: s.fog }) }, crowd: 0.35, 
-      sites: s.hazards === 'off' ? [] : rollSites(new Rng(`${s.seed}:quick`), s.length, s.hazards === 'some' ? 0.3 : 0.9, { country: countryOf(s.country), road: s.road }),
+      sites: s.hazards === 'off' || s.format === 'rally' || s.format === 'regularity' ? [] : rollSites(new Rng(`${s.seed}:quick`), s.length, s.hazards === 'some' ? 0.3 : 0.9, { country: countryOf(s.country), road: s.road }),
+      mode: s.format, ...(s.format === 'regularity' && { target: this.quickTarget() }),
       entries: [
-        { carId: s.carId, tyre: s.tyre, driver: s.mode === 'watch' ? { name: 'Local hero', skill: 0.7, aggression: 0.6 } : undefined },
+        { carId: s.carId, tyre: s.tyre, paint: s.paint ?? undefined, driver: s.mode === 'watch' ? { name: 'Local hero', skill: 0.7, aggression: 0.6 } : undefined },
         // Rivals know what the weather is doing.
         ...(rival ? [{ carId: s.rivalCar, tyre: sensibleTyre(s.weather, s.road), driver: rival }] : []),
       ],
@@ -241,21 +343,37 @@ class Game {
     const rec = this.recording!, screen = [...this.ui.children] as HTMLElement[], after = this.after;
     const done = () => {
       this.replaying = null;
+      this.view.mode = this.drivingCamera;
+      Object.assign(this.view.tune, tune);
+      this.ui.classList.remove('bare');
       this.after = after;
       this.state = 'results';
       this.hud = null;
       this.audio.update(null, false);
       this.ui.replaceChildren(...screen);
     };
-    this.replaying = { rec, step: 0, done };
-    this.load(rec.config, rec.race());
+    this.drivingCamera = CAMERA_MODES.includes(this.view.mode) ? this.view.mode : this.drivingCamera;
+    const tune = { ...this.view.tune };
+    Object.assign(this.view.tune, { zoom: 1, tilt: 0 });
+    const again = rec.race(), start = again.time;
+    const bar = new ReplayBar({
+      length: rec.steps * SIM_DT, start, cars: again.entries.length, cameras: REPLAY_CAMERAS,
+      camera: (m) => this.useCamera(m), car: () => { this.focus = (this.focus + 1) % this.race.entries.length; },
+      play: (on) => { const p = this.replaying!; p.still = !on; if (on && p.step >= rec.steps) p.goal = 0; }, speed: (x) => { this.replaying!.speed = x; },
+      seek: (t) => { this.replaying!.goal = Math.round(clamp(t / SIM_DT, 0, rec.steps)); },
+      hide: () => this.ui.classList.add('bare'), picture: () => void this.savePicture(), stop: done,
+    });
+    this.replaying = { rec, step: 0, done, bar, tape: new Rewinder(again, 240, Infinity), speed: 1, still: false, goal: null };
+    this.load(rec.config, again);
     const { race } = this;
+    this.view.mode = 'trackside';
     this.view.line = 'off';
     this.rewinder = null;
     this.after = { done, again: null, quit: done, quitLabel: 'Stop watching' };
     this.hud = new Hud(race);
-    this.hud.tag = `Replay  ·  ${label('camera')} camera${race.entries.length > 1 ? `  ·  ${label('watch')} switch car` : ''}  ·  ${label('pause')} stop`;
-    this.ui.replaceChildren(this.hud.el);
+    this.hud.replay = true;
+    this.ui.replaceChildren(this.hud.el, bar.el);
+    (document.activeElement as HTMLElement | null)?.blur();
     this.state = 'racing';
   }
 
@@ -274,7 +392,7 @@ class Game {
     this.lineCap = a.kind === 'watch' ? 'off' : cap;
     this.rewindsLeft = c.s.rewinds;
     const finish = (race: Race) => {
-      const extra = race.entries.length < 2 ? null : h('ol', { class: 'finishers' }, ...race.standings().map((e, i) => h('li', { class: !e.ai ? 'me' : '' }, h('span', {}, e.finishTime !== null ? `${i + 1}` : '-'), h('span', {}, `${e.name}, ${e.car.spec.name}`), h('span', {}, e.finishTime !== null ? formatTime(e.finishTime) : 'out'))));
+      const extra = race.mode === 'regularity' ? averages(race) : race.entries.length < 2 ? null : h('ol', { class: 'finishers' }, ...race.standings().map((e, i) => h('li', { class: !e.ai ? 'me' : '' }, h('span', {}, e.finishTime !== null ? `${i + 1}` : '-'), h('span', {}, `${e.name}, ${e.car.spec.name}`), h('span', {}, scoreText(race, e)))));
       const rep = c.finish(outcomeOf(race, a.kind !== 'watch'));
       write(CAREER, c.s);
       this.hintLine(rep);
@@ -311,6 +429,7 @@ class Game {
     this.ui.append(h('div', { class: 'overlay pause' }, h('h2', {}, 'Paused'), h('div', { class: 'actions' },
       h('button', { class: 'go', type: 'button', onclick: () => this.resume() }, 'Resume'),
       again && h('button', { type: 'button', onclick: again }, 'Restart'),
+      !this.replaying && h('button', { type: 'button', onclick: () => this.takePhoto() }, 'Take a picture'),
       h('button', { type: 'button', onclick: quit }, quitLabel))));
     this.ui.querySelector<HTMLElement>('.overlay .go')?.focus();
   }
@@ -320,9 +439,16 @@ class Game {
   tick(dt: number) {
     const me = this.race.entries[0];
     if (this.state === 'racing' && !me.ai && !this.replaying) this.input.read(dt, me.controls);
+    const tape = this.state === 'racing' ? this.replaying : null;
+    if (tape) {
+      if (tape.goal !== null) this.wind(tape);
+      dt = tape.still ? 0 : dt * tape.speed;
+      if (!dt) this.audio.update(null, false);
+    }
     if (this.state === 'racing' || this.state === 'results') {
       this.acc += dt;
       while (this.acc >= SIM_DT) {
+        if (tape && tape.step >= tape.rec.steps) { this.acc = 0; tape.still = true; tape.bar.stopped(); break; }
         this.view.beforeStep();
         this.record(me);
         this.race.step();
@@ -336,10 +462,24 @@ class Game {
     if (this.state === 'racing') this.progress(dt);
   }
 
+  /** Wind a recording to where it was asked to be, a slice per frame so the page keeps up. */
+  private wind(p: NonNullable<Game['replaying']>) {
+    const goal = p.goal!, until = performance.now() + 30, me = this.race.entries[0];
+    const nearest = p.tape.latest(goal);
+    // Snapshots ahead of here are as good as those behind.
+    if (nearest !== null && (goal < p.step || nearest > p.step)) p.step = p.tape.jump(goal) ?? p.step;
+    while (p.step < goal && performance.now() < until) { this.record(me); this.race.step(); me.controls.shift = 0; }
+    if (p.step >= goal) p.goal = null;
+    this.acc = 0; this.overFor = 0; this.countShown = this.race.time < 0 ? Math.ceil(-this.race.time) : 0;
+    this.view.beforeStep();
+    this.view.rewound();
+  }
+
   /** Keep what the player does this step, or play back what they did. */
   private record(me: Race['entries'][number]) {
     const p = this.replaying;
     if (p) {
+      p.tape.tick(p.step);
       if (p.rec.read(p.step++, me.ai ? { ...me.controls } : me.controls)) this.race.recover(me);
       return;
     }
@@ -361,7 +501,7 @@ class Game {
       if (this.countShown > 0) { this.countShown = 0; this.audio.beep(true); }
       big = { text: 'Go', tone: 'go' };
     } else if (e.car.tumble) big = e.car.tumble.rolls >= 1 ? { text: `${Math.floor(e.car.tumble.rolls)}× roll`, tone: 'bad' } : e.car.tumble.atRest ? { text: 'Off the road', tone: 'bad' } : null;
-    else if (e.out) big = { text: 'Wrecked', tone: 'bad' };
+    else if (e.out) big = { text: e.dq ? 'Disqualified' : 'Wrecked', tone: 'bad' };
     else if (e.finishTime !== null) big = { text: 'Finish', tone: 'go' };
     const saveable = !me.ai && me.out && !this.replaying && !race.late && this.rewindsLeft > 0 && this.rewinder;
     if (saveable) big = { text: `${label('rewind')} to rewind`, tone: 'bad' };
@@ -371,7 +511,7 @@ class Game {
     const mine = me.ai ? race.phase === 'over' : me.finishTime !== null || (me.out && (!me.car.tumble || me.car.tumble.atRest));
     if (mine) this.overFor += dt;
     if (this.replaying) {
-      if (this.replaying.step >= this.replaying.rec.steps || (mine && this.overFor > 1.6)) this.replaying.done();
+      this.replaying.bar.at(this.replaying.step * SIM_DT);
       return;
     }
     // Leave time to think about spending a rewind.
@@ -396,10 +536,12 @@ class Game {
     // Clamp long frames: better to slow down than to teleport.
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
+    if ((this.replaying && this.state === 'racing') || this.leavePhoto) this.operate(dt);
     this.tick(dt);
     this.view.orbit = this.state === 'menu';
     this.view.inset = this.state === 'menu' && innerWidth > 900 ? (this.career ? 600 : 520) : 0;
-    this.view.render(this.state === 'paused' ? 0 : dt, this.acc / SIM_DT, this.focus);
+    const tape = this.replaying, pace = this.state === 'paused' ? 0 : tape && this.state === 'racing' ? (tape.still ? 0 : tape.speed) : 1;
+    this.view.render(dt * pace, this.acc / SIM_DT, this.focus, dt);
     requestAnimationFrame((t) => this.frame(t));
   }
 }

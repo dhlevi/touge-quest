@@ -1,8 +1,11 @@
+import type { Origin } from './cars';
 import type { Season } from './conditions';
 
 /** Everything about a country that is not how it looks. Colours and plants are in render/palette.ts. */
-export type CountryId = 'japan' | 'england' | 'france' | 'germany' | 'italy' | 'canada' | 'usa' | 'mexico' | 'brazil' | 'argentina' | 'egypt' | 'southafrica' | 'saudi' | 'iran' | 'india';
-export type Biome = 'japan' | 'moor' | 'alps' | 'mediterranean' | 'boreal' | 'canyon' | 'cactus' | 'tropical' | 'andes' | 'desert' | 'arid' | 'savanna' | 'ghats';
+export type CountryId = 'japan' | 'england' | 'france' | 'germany' | 'italy' | 'canada' | 'usa' | 'mexico' | 'brazil' | 'argentina' | 'egypt' | 'southafrica' | 'saudi' | 'iran' | 'india'
+  | 'china' | 'australia' | 'newzealand' | 'southkorea' | 'indonesia' | 'nigeria' | 'kenya' | 'morocco' | 'tunisia' | 'sweden' | 'russia' | 'turkey';
+export type Biome = 'japan' | 'moor' | 'alps' | 'mediterranean' | 'boreal' | 'canyon' | 'cactus' | 'tropical' | 'andes' | 'desert' | 'arid' | 'savanna' | 'ghats'
+  | 'karst' | 'outback' | 'fern' | 'granite' | 'volcanic' | 'plateau' | 'rift' | 'atlas' | 'sahel' | 'nordic' | 'taiga' | 'anatolia';
 /** What the pass is surfaced with. Mixed has loose stretches. */
 export type RoadKind = 'tarmac' | 'mixed' | 'gravel';
 
@@ -25,6 +28,19 @@ const CLIMATES = {
   arid: { warm: 5, year: [q('spring', 0.18, 0, 0, 0.12), q('summer', 0.02, 0, 0, 0.18), q('autumn', 0.1, 0, 0, 0.14), q('winter', 0, 0.28, 0.16, 0.12)] },
   savanna: { warm: 6, year: [q('spring', 0.25, 0, 0, 0.12), q('summer', 0.42, 0, 0, 0.12, 'storm season'), q('autumn', 0.15, 0, 0, 0.18), q('winter', 0.03, 0, 0.05, 0.2, 'dry winter')] },
   monsoon: { warm: 8, year: [q('summer', 0.05, 0, 0, 0.05, 'hot season'), q('spring', 0.86, 0, 0, 0.32, 'monsoon'), q('autumn', 0.25, 0, 0, 0.2), q('winter', 0.03, 0, 0, 0.42, 'cool season')] },
+  subtropical: { warm: 2, year: [q('spring', 0.42, 0, 0, 0.36), q('summer', 0.5, 0, 0, 0.22), q('autumn', 0.22, 0, 0, 0.26), q('winter', 0.16, 0.18, 0.08, 0.34)] },
+  outback: { warm: 8, year: [q('spring', 0.14, 0, 0, 0.08), q('summer', 0.16, 0, 0, 0.03, 'high summer'), q('autumn', 0.12, 0, 0, 0.12), q('winter', 0.2, 0.1, 0.06, 0.16)] },
+  maritime: { warm: -1, year: [q('spring', 0.45, 0, 0, 0.24), q('summer', 0.34, 0, 0, 0.16), q('autumn', 0.42, 0, 0, 0.3), q('winter', 0.2, 0.3, 0.14, 0.22)] },
+  peninsular: { warm: -1, year: [q('spring', 0.2, 0, 0, 0.2), q('summer', 0.55, 0, 0, 0.26, 'monsoon'), q('autumn', 0.16, 0, 0, 0.22), q('winter', 0, 0.34, 0.28, 0.1)] },
+  equatorial: { warm: 8, year: [q('summer', 0.18, 0, 0, 0.18, 'dry season'), q('autumn', 0.42, 0, 0, 0.26, 'first rains'), q('spring', 0.74, 0, 0, 0.32, 'wet season'), q('summer', 0.4, 0, 0, 0.26, 'last rains')] },
+  // The fog here is all in one quarter: dust off the Sahara.
+  harmattan: { warm: 7, year: [q('spring', 0.35, 0, 0, 0.03, 'first rains'), q('summer', 0.66, 0, 0, 0, 'rainy season'), q('autumn', 0.24, 0, 0, 0.04, 'last rains'), q('winter', 0.01, 0, 0, 0.5, 'harmattan')] },
+  highland: { warm: 5, year: [q('spring', 0.55, 0, 0, 0.22, 'long rains'), q('winter', 0.08, 0, 0, 0.32, 'cool season'), q('autumn', 0.38, 0, 0, 0.16, 'short rains'), q('summer', 0.05, 0, 0, 0.05, 'hot season')] },
+  atlas: { warm: 4, year: [q('spring', 0.18, 0, 0, 0.12), q('summer', 0.03, 0, 0, 0.08), q('autumn', 0.16, 0, 0, 0.14), q('winter', 0.1, 0.32, 0.18, 0.16)] },
+  maghreb: { warm: 7, year: [q('spring', 0.12, 0, 0, 0.18), q('summer', 0.01, 0, 0, 0.24, 'high summer'), q('autumn', 0.16, 0, 0, 0.12), q('winter', 0.28, 0, 0, 0.06, 'mild winter')] },
+  nordic: { warm: -4, year: [q('spring', 0.26, 0.1, 0.1, 0.16), q('summer', 0.26, 0, 0, 0.08), q('autumn', 0.36, 0.06, 0, 0.28), q('winter', 0, 0.5, 0.34, 0.12)] },
+  siberian: { warm: -7, year: [q('spring', 0.22, 0.2, 0.12, 0.18, 'thaw'), q('summer', 0.28, 0, 0, 0.12), q('autumn', 0.24, 0.2, 0.06, 0.24), q('winter', 0, 0.52, 0.36, 0.12)] },
+  anatolian: { warm: 1, year: [q('spring', 0.28, 0, 0, 0.16), q('summer', 0.06, 0, 0, 0.05), q('autumn', 0.22, 0, 0, 0.22), q('winter', 0.05, 0.4, 0.2, 0.2)] },
 } satisfies Record<string, { warm: number; year: Quarter[] }>;
 
 export interface Country {
@@ -51,7 +67,9 @@ export interface Country {
   animal: AnimalKind;
   /** How many passes run along the sea, and what those are called. */
   coast: { share: number; pass: (word: string) => string; words: string[] };
-  signs: { warning: 'diamond' | 'triangle'; /** Board and arrow. */ chevron: [string, string]; centre: { color: number; style: 'solid' | 'dashed' | 'double' }; edge: number; shield: string };
+  /** Whose cars people drive, if it is not what the continent would suggest. */
+  cars?: Origin;
+  signs: { warning: 'diamond' | 'triangle'; /** Triangle colours, if not white with a red edge. */ paper?: string; rim?: string; /** Board and arrow. */ chevron: [string, string]; centre: { color: number; style: 'solid' | 'dashed' | 'double' }; edge: number; shield: string };
   /** One line for the menu. */
   blurb: string;
   regions: string[];
@@ -61,7 +79,7 @@ export interface Country {
   people: string[];
   pros: [string, string, string, string, string];
 }
-export type AnimalKind = 'deer' | 'sheep' | 'goat' | 'boar' | 'moose' | 'cow' | 'capybara' | 'guanaco' | 'camel' | 'antelope';
+export type AnimalKind = 'deer' | 'sheep' | 'goat' | 'boar' | 'moose' | 'cow' | 'capybara' | 'guanaco' | 'camel' | 'antelope' | 'buffalo' | 'kangaroo' | 'monkey' | 'giraffe' | 'reindeer' | 'bear';
 
 const YELLOW: [string, string] = ['#f5b700', '#16181a'], WHITE = 0xe9ebe6, GOLD = 0xf0b020;
 const list = (s: string) => s.split(',').map((x) => x.trim());
@@ -217,6 +235,126 @@ export const COUNTRIES: Record<CountryId, Country> = {
     people: list('Aditi,Bala,Chitra,Dev,Esha,Farhan,Gauri,Harsh,Isha,Jaya,Kabir,Lakshmi,Manoj,Neha,Ojas,Pooja,Rahul,Sana,Tejas,Uday,Vikram,Yash,Zoya,Auntie Rao,Uncle Joseph,Chai Wallah,Professor Iyer,Postmaster,Colonel Sahib'),
     pros: ['Meera of the Bridge', 'Captain Rathore', 'The Kingfisher', 'Dr Banerjee', 'Dada Shinde'],
   },
+  china: {
+    id: 'china', name: 'China', continent: 'Asia', keep: 'right', biome: 'karst', ...CLIMATES.subtropical, gravel: 0.04, mixed: 0.16, potholes: 0.25, animals: 0.4, sand: 0, animal: 'buffalo',
+    coast: { share: 0.14, pass: (w) => `${w} Coast Road`, words: list('Haiyan,Yulan,Baisha,Langhua,Dengta,Haifeng,Zhenzhu') },
+    signs: { warning: 'triangle', paper: '#f5c518', rim: '#16181a', chevron: ['#1b4f9c', '#f4f4ee'], centre: { color: GOLD, style: 'solid' }, edge: WHITE, shield: '#c8202c' },
+    blurb: 'Limestone towers, bamboo and mist. New tarmac with an astonishing number of bends.',
+    regions: list('Yunling Heights,Qingshi Range,Longteng Valley,Baiyun Terraces,Heishui Gorge,Donghai Coast,Cuizhu Hills,Tianmen Ridge'),
+    pass: (w) => `${w} Pass`, words: list('Longji,Qingfeng,Heiyan,Baihe,Jiuqu,Songtao,Yunti,Feilai,Cuiping,Shiban,Luoyan,Hongye,Wulong,Yuhuan'),
+    people: list('Aimin,Bolin,Chunhua,Dawei,Fang,Guang,Haoran,Jiayi,Kang,Lan,Meili,Ning,Peng,Qiang,Rui,Shan,Tingting,Wen,Xiaoyu,Yifan,Zhen,Big Liu,Little Liu,Teacher Zhao,Noodle Wang,The Courier,Uncle Chen,Auntie Sun,Number Eight'),
+    pros: ['Lin of the Bridge', 'Captain Zhou', 'The Swallow', 'Dr Fan', 'Grandpa Ma'],
+  },
+  australia: {
+    id: 'australia', name: 'Australia', continent: 'Oceania', keep: 'left', biome: 'outback', ...CLIMATES.outback, gravel: 0.24, mixed: 0.24, potholes: 0.35, animals: 0.8, sand: 0.25, animal: 'kangaroo',
+    coast: { share: 0.3, pass: (w) => `${w}`, words: list('Shipwreck Drive,Pelican Head,Cockle Bay Road,Breaker Point,Surfie’s Bend,Lighthouse Track,Twelve Stacks,Gannet Bluff') },
+    signs: { warning: 'diamond', chevron: YELLOW, centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#0b5d3b' },
+    blurb: 'Red dirt, gum trees and long straights between the bends. The kangaroos come out at dusk.',
+    regions: list('Redgum Ranges,Wombat Gap,Ironbark Tops,Dry Creek Station,Bluestone Hills,Shipwreck Coast,Galah Downs,Southern Alps Road'),
+    pass: (w) => `${w}`, words: list('Bushranger Pass,Snakebite Hill,Dingo Gap,Ironbark Climb,Emu Creek Road,Cockatoo Ridge,Billabong Track,Widowmaker Grade,Goanna Gully,Redback Hill,Bluegum Road,Magpie Saddle,Drover’s Climb,Thunderbox Hill'),
+    people: list('Bazza,Bindi,Cooper,Dazza,Evie,Fergus,Gaz,Hamish,Imogen,Jacko,Kylie,Lachie,Matilda,Nick,Oscar,Priya,Ruby,Shazza,Trent,Vinh,Wazza,Zara,Big Kev,Little Kev,Nurse Deb,The Publican,Chook,Tradie Tom,Postie'),
+    pros: ['Sheila Bridgewater', 'Captain Maguire', 'The Magpie', 'Dr Papadakis', 'Old Blue'],
+  },
+  newzealand: {
+    id: 'newzealand', name: 'New Zealand', continent: 'Oceania', keep: 'left', biome: 'fern', ...CLIMATES.maritime, gravel: 0.2, mixed: 0.22, potholes: 0.3, animals: 0.85, sand: 0, animal: 'sheep',
+    coast: { share: 0.32, pass: (w) => `${w}`, words: list('Kelp Point Road,Albatross Head,Sealers Bay,Driftwood Coast,Paua Bay Road,Windy Bluff,Black Sand Drive') },
+    signs: { warning: 'diamond', chevron: YELLOW, centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#b3282d' },
+    blurb: 'Tree ferns, bright green hills and four seasons in a day. More sheep than drivers.',
+    regions: list('Tussock Country,Fernridge,Greenstone Valley,The Remarkable Hills,Longcloud Range,Kelp Coast,Southern Passes,Misty Fiords Road'),
+    pass: (w) => `${w}`, words: list('Tussock Saddle,Fern Gully Road,Kea Pass,Greenstone Hill,Goldminer’s Saddle,Shepherd’s Climb,Moa Creek Road,Windy Saddle,Silver Beech Road,Glacier Road,Woolshed Hill,Swingbridge Road,Kōwhai Pass,Weka Hill'),
+    people: list('Aroha,Ben,Caleb,Dot,Emere,Finn,Grace,Hemi,Isla,Jonty,Kiri,Liam,Mere,Nikau,Olive,Pania,Rawiri,Sione,Tama,Vai,Wiremu,Zoe,Big Mac,Wee Mac,The Shearer,Farmer Joan,Nan,The Ranger,Skipper'),
+    pros: ['Hana Bridger', 'Captain Ngata', 'The Falcon', 'Dr McLeod', 'Old Man Tūī'],
+  },
+  southkorea: {
+    id: 'southkorea', name: 'South Korea', continent: 'Asia', keep: 'right', biome: 'granite', ...CLIMATES.peninsular, gravel: 0, mixed: 0.05, potholes: 0.12, animals: 0.3, sand: 0, animal: 'deer',
+    coast: { share: 0.2, pass: (w) => `${w} Coast Road`, words: list('Haedoji,Badabit,Dongbaek,Pado,Deungdae,Galmaegi,Mongdol') },
+    signs: { warning: 'triangle', paper: '#f5c518', chevron: YELLOW, centre: { color: GOLD, style: 'double' }, edge: WHITE, shield: '#1b4f9c' },
+    blurb: 'Pale granite, red pines and immaculate tarmac. Fierce autumn colour, colder winters than you expect.',
+    regions: list('Solbaram Range,Hansol Valley,Dalbit Hills,Baegam Highlands,Gureum Pass,Donghae Coast,Norang Ridge,Seolbong Foothills'),
+    pass: (w) => `${w}-ryeong`, words: list('Solbat,Gureum,Dalmaji,Baram,Horang,Danpung,Bawi,Maehwa,Noeul,Byeol,Ssanggok,Cheongsong,Haneul,Eunhaeng'),
+    people: list('Areum,Byungho,Chaewon,Dohyun,Eunji,Gyuri,Haneul,Inho,Jaewon,Kyungmi,Minseo,Nari,Sangwoo,Seojun,Sujin,Taeyang,Uijin,Wonbin,Yuna,Yejun,Jihoon,Big Park,Little Park,Teacher Choi,Chicken Shop Kim,The Courier,Auntie Yoon,Professor Han,Night Bus'),
+    pros: ['Sora of the Bridge', 'Captain Kang', 'The Magpie', 'Dr Seo', 'Grandfather Oh'],
+  },
+  indonesia: {
+    id: 'indonesia', name: 'Indonesia', continent: 'Asia', keep: 'left', biome: 'volcanic', ...CLIMATES.equatorial, gravel: 0.12, mixed: 0.28, potholes: 0.65, animals: 0.7, sand: 0, animal: 'monkey',
+    coast: { share: 0.26, pass: (w) => `Pantai ${w}`, words: list('Karang,Mutiara,Penyu,Ombak,Kelapa,Senja,Camar') },
+    signs: { warning: 'diamond', chevron: YELLOW, centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#0b5d3b' },
+    blurb: 'Volcano roads through rice terraces and jungle. Black ash, warm rain, thieving monkeys.',
+    regions: list('Gunung Naga,Bukit Kabut,Dataran Awan,Kawah Hitam,Lembah Hijau,Teluk Mutiara Coast,Pegunungan Seribu,Gunung Garuda'),
+    pass: (w) => `Tanjakan ${w}`, words: list('Naga,Kabut,Garuda,Kawah,Cemara,Harimau,Pelangi,Batu Hitam,Kopi,Bambu,Elang,Teh Hijau,Tujuh Belokan,Angin'),
+    people: list('Agus,Bayu,Citra,Dewi,Eko,Fitri,Gilang,Hendra,Indah,Joko,Kartika,Lestari,Made,Nyoman,Putri,Rizky,Sari,Tono,Utami,Wayan,Yanti,Pak RT,Bu Ani,Mas Bakso,The Teacher,Big Budi,Little Budi,Ojek Udin,Doctor Ratna'),
+    pros: ['Ratih of the Bridge', 'Captain Wijaya', 'The Hornbill', 'Dr Siregar', 'Mbah Karso'],
+  },
+  nigeria: {
+    id: 'nigeria', name: 'Nigeria', continent: 'Africa', keep: 'right', biome: 'plateau', ...CLIMATES.harmattan, dust: true, gravel: 0.16, mixed: 0.3, potholes: 0.95, animals: 0.6, sand: 0.1, animal: 'cow',
+    coast: { share: 0.12, pass: (w) => `${w} Beach Road`, words: list('Palm Point,Lagoon,Coconut,Fishermen’s,Driftwood,Pelican,Bar') },
+    signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#0b5d3b' },
+    blurb: 'Cool green plateaus above the heat, heavy rains, then months of harmattan dust. Mind the potholes.',
+    regions: list('Eagle Plateau,Granite Hills,Cloud Ranch,Savannah Gate,Mambo Heights,Palm Coast,Rocky Uplands,Cattle Trail'),
+    pass: (w) => `${w}`, words: list('Devil’s Elbow Road,Cattle Ranch Climb,Granite Dome Road,Kolanut Hill,Baobab Bend,Waterfall Road,Eagle Rock Climb,Harmattan Hill,Twenty-Two Bends,Iroko Road,Tin Miners’ Hill,Cocoa Road,Market Day Hill,Red Earth Climb'),
+    people: list('Ade,Bisi,Chidi,Danjuma,Efe,Folake,Gbenga,Halima,Ifeoma,Jide,Kelechi,Ladi,Musa,Ngozi,Obinna,Peace,Rotimi,Sade,Tunde,Uche,Yakubu,Zainab,Big Emeka,Small Emeka,Mama Put,The Professor,Engineer Sule,Oga Felix,Coach'),
+    pros: ['Amaka Bridge', 'Captain Bello', 'The Kite', 'Dr Okafor', 'Baba Tayo'],
+  },
+  kenya: {
+    id: 'kenya', name: 'Kenya', continent: 'Africa', keep: 'left', biome: 'rift', ...CLIMATES.highland, gravel: 0.26, mixed: 0.28, potholes: 0.65, animals: 0.85, sand: 0.05, animal: 'giraffe',
+    coast: { share: 0.14, pass: (w) => `${w}`, words: list('Coral Road,Dhow Point,Baobab Beach Road,Turtle Bay,Mangrove Creek,Lamplight Head,Kingfisher Shore') },
+    signs: { warning: 'triangle', chevron: ['#16181a', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#0b5d3b' },
+    blurb: 'Down the wall of the Rift: red earth, thorn trees, tea country, and giraffes with right of way.',
+    regions: list('Rift Escarpment,Tea Highlands,Thorn Tree Plains,Flamingo Lakes,Elephant Hills,Coral Coast,Cedar Ridge,Lion Rock'),
+    pass: (w) => `${w}`, words: list('Escarpment Road,Tea Pickers’ Hill,Leopard Rock Road,Red Dust Climb,Hornbill Hill,Flamingo View,Acacia Bends,Warthog Hill,Safari Road,Cedar Forest Climb,Matatu Bends,Colobus Road,Long Rains Hill,Equator Road'),
+    people: list('Achieng,Barasa,Chebet,Daudi,Esther,Faith,Gathoni,Hassan,Imani,Juma,Kamau,Lydia,Makena,Njeri,Otieno,Purity,Rono,Salim,Tabitha,Wanjiru,Yusuf,Zawadi,Matatu Mike,Mama Mboga,Teacher Mutua,The Marathoner,Big Kip,Little Kip,Doctor Aisha'),
+    pros: ['Wambui Daraja', 'Captain Kiprono', 'The Fish Eagle', 'Dr Odhiambo', 'Mzee Karanja'],
+  },
+  morocco: {
+    id: 'morocco', name: 'Morocco', continent: 'Africa', keep: 'right', biome: 'atlas', ...CLIMATES.atlas, cars: 'europe', gravel: 0.12, mixed: 0.24, potholes: 0.4, animals: 0.6, sand: 0.25, animal: 'goat',
+    coast: { share: 0.22, pass: (w) => `Corniche ${w}`, words: list('Al Mouja,Al Fanar,Sidi Bahr,Nawras,Al Marsa,Ras Hamra,Al Asdaf') },
+    signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#b3282d' },
+    blurb: 'Red mountain walls and hairpins stacked like rope. Hot below, snowed in on top.',
+    regions: list('Red Atlas,Oued Zitoun,Kasbah Valley,Tizi Heights,Almond Hills,Corsair Coast,Cedar Atlas,Jebel Nahas'),
+    pass: (w) => `Tizi n’${w}`, words: list('Zitoun,Afra,Tamlalt,Izem,Ouchen,Tafat,Argane,Louz,Adrar,Tigmi,Ighrem,Asif,Tamazirt,Ayyur'),
+    people: list('Amine,Btissam,Chakib,Driss,Fatima-Zahra,Ghita,Hicham,Idir,Jamila,Khadija,Lahcen,Meryem,Nabil,Omar,Rachid,Salma,Tariq,Wafae,Yassine,Zineb,Itto,Si Mohamed,Lalla Aicha,The Guide,Mint Tea,Taxi Hassan,The Potter,Big Brahim,Little Brahim'),
+    pros: ['Nadia of the Bridge', 'Captain Alaoui', 'The Falcon', 'Dr Berrada', 'Baba Moha'],
+  },
+  tunisia: {
+    id: 'tunisia', name: 'Tunisia', continent: 'Africa', keep: 'right', biome: 'sahel', ...CLIMATES.maghreb, dust: true, cars: 'europe', gravel: 0.08, mixed: 0.2, potholes: 0.45, animals: 0.5, sand: 0.7, animal: 'camel',
+    coast: { share: 0.34, pass: (w) => `Corniche ${w}`, words: list('Yasmine,Bou Rmel,El Marsa Zarga,Sidi Nour,Ras Jebel Sghir,El Mina,Zitouna') },
+    signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#b3282d' },
+    blurb: 'Olive groves, white villages and blue shutters, running out into real desert.',
+    regions: list('Jebel Zaghra,Olive Hills,Dahar Heights,Ksour Country,Jasmine Coast,Salt Lake Road,Cork Oak Hills,Dune Edge'),
+    pass: (w) => `Jebel ${w}`, words: list('Zitoun,Rmel,Ghazala,Nakhla,Ksar,Yasmine,Hamra,Rihana,Saqr,Louz,Fell,Tarfa,Kahla,Sahra'),
+    people: list('Ahlem,Bilel,Chiraz,Dorra,Elyes,Feriel,Ghassen,Hela,Ines,Jihed,Khalil,Leith,Mouna,Nizar,Olfa,Rym,Sami,Slim,Tarek,Wided,Yosra,Zied,Am Ali,Tata Souad,The Baker,Taxi Moncef,Coffee Hatem,Big Walid,Little Walid'),
+    pros: ['Amel of the Bridge', 'Captain Trabelsi', 'The Flamingo', 'Dr Mabrouk', 'Am Salah'],
+  },
+  sweden: {
+    id: 'sweden', name: 'Sweden', continent: 'Europe', keep: 'right', biome: 'nordic', ...CLIMATES.nordic, gravel: 0.3, mixed: 0.2, potholes: 0.15, animals: 0.75, sand: 0, animal: 'reindeer',
+    coast: { share: 0.24, pass: (w) => `${w}vägen`, words: list('Klipp,Skärgårds,Fyr,Mås,Tång,Hamn,Säl') },
+    signs: { warning: 'triangle', paper: '#f5c518', chevron: ['#1b4f9c', '#f5c518'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#1b4f9c' },
+    blurb: 'Fast gravel through birch and granite, the way rallying is meant to be. Winter means studs.',
+    regions: list('Norrskogen,Björkfjäll,Silverdalen,Älvlandet,Granithöjden,Västra Skärgården Coast,Renfjället,Midnattsmarken'),
+    pass: (w) => `${w}backen`, words: list('Björk,Älg,Ren,Korp,Granit,Silver,Trolls,Varg,Myr,Norrskens,Lingon,Storm,Järv,Tjäder'),
+    people: list('Agneta,Björn,Cecilia,David,Ebba,Fredrik,Gunilla,Henrik,Ida,Jonas,Karin,Lars,Maja,Nils,Oskar,Petra,Rasmus,Saga,Tove,Ulf,Viktor,Ylva,Åke,Amir,Stor-Erik,Lill-Erik,Farmor Britta,Brevbäraren,Bagaren'),
+    pros: ['Astrid Bro', 'Kapten Lindgren', 'Tornsvalan', 'Doktor Sjöberg', 'Gamle Sixten'],
+  },
+  russia: {
+    id: 'russia', name: 'Russia', continent: 'Europe', keep: 'right', biome: 'taiga', ...CLIMATES.siberian, gravel: 0.24, mixed: 0.32, potholes: 0.75, animals: 0.4, sand: 0, animal: 'bear',
+    coast: { share: 0.08, pass: (w) => `${w} Shore`, words: list('Severny,Beluga,Amber,Mayak,Stormy,Tyuleny,Kamenny') },
+    signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#1b4f9c' },
+    blurb: 'Endless birch and larch, broken tarmac, and a winter that means it. Occasionally, a bear.',
+    regions: list('Beryozovy Ridge,Medvezhy Hills,Northern Urman,Snezhny Range,Kedrovy Pass,Amber Shore,Volchy Log,Kamenny Poyas'),
+    pass: (w) => `Pereval ${w}`, words: list('Medvezhy,Volchy,Snezhny,Sokoliny,Beryozovy,Kedrovy,Severny,Orliny,Kamenny,Tikhy,Lisy,Vetreny,Dalny,Zolotoy'),
+    people: list('Alyona,Boris,Vera,Galina,Dmitry,Yegor,Zhanna,Zakhar,Irina,Kirill,Lena,Maxim,Nadya,Oleg,Polina,Ruslan,Sveta,Timur,Ulyana,Fyodor,Yulia,Aigul,Big Misha,Little Misha,Babushka Nina,The Mechanic,Trucker Slava,The Teacher,Samovar'),
+    pros: ['Katya of the Bridge', 'Captain Orlov', 'The Swift', 'Dr Sokolova', 'Old Man Potap'],
+  },
+  turkey: {
+    id: 'turkey', name: 'Turkey', continent: 'Asia', keep: 'right', biome: 'anatolia', ...CLIMATES.anatolian, cars: 'europe', gravel: 0.08, mixed: 0.22, potholes: 0.4, animals: 0.55, sand: 0.05, animal: 'sheep',
+    coast: { share: 0.34, pass: (w) => `${w} Sahil Yolu`, words: list('Yakamoz,Martı,Fener,Mercan,Zeytin,İnci,Deniz Kızı') },
+    signs: { warning: 'triangle', chevron: ['#c8202c', '#f4f4ee'], centre: { color: WHITE, style: 'dashed' }, edge: WHITE, shield: '#1b4f9c' },
+    blurb: 'Golden steppe, poplars and cliff roads carved by hand. Hot summers, serious snow, tea at the top.',
+    regions: list('Kartal Dağları,Ak Yayla,Zeytin Hills,Kızıl Vadi,Bulut Plateau,Turkuaz Coast,Çam Ridge,Taş Köprü'),
+    pass: (w) => `${w} Geçidi`, words: list('Kartal,Kurt,Yel,Kızıltepe,Karanlık,Çamlı,Bulut,Akkaya,Gelincik,Doksan Dokuz,Turna,Taşlı,Ayaz,Sarıçiçek'),
+    people: list('Ayşe,Burak,Cem,Defne,Emre,Figen,Gökhan,Hülya,Işıl,Kerem,Leyla,Murat,Nazlı,Okan,Pınar,Rıza,Selin,Tolga,Umut,Volkan,Yelda,Zeki,Hasan Usta,Teyze Nuran,Çaycı,Dolmuş Ali,Big Orhan,Little Orhan,Teacher Sevgi'),
+    pros: ['Elif of the Bridge', 'Captain Demir', 'The Swallow', 'Dr Aksoy', 'Dede Yusuf'],
+  },
 };
 export const countryOf = (id: CountryId | undefined): Country => COUNTRIES[id ?? 'japan'];
 
@@ -224,6 +362,7 @@ export const countryOf = (id: CountryId | undefined): Country => COUNTRIES[id ??
 export const ROAD_NAME: Record<RoadKind, string> = { tarmac: 'Tarmac', mixed: 'Part gravel', gravel: 'Gravel' };
 export const ANIMAL_NAME: Record<AnimalKind, string> = {
   deer: 'Deer', sheep: 'Sheep', goat: 'Goats', boar: 'Wild boar', moose: 'Moose', cow: 'Cattle', capybara: 'Capybaras', guanaco: 'Guanacos', camel: 'Camels', antelope: 'Antelope',
+  buffalo: 'Water buffalo', kangaroo: 'Kangaroos', monkey: 'Monkeys', giraffe: 'Giraffes', reindeer: 'Reindeer', bear: 'Bear',
 };
 
 /** Speeds as the locals read them. */

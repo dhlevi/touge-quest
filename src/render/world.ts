@@ -308,7 +308,7 @@ export class World {
     return m;
   }
 
-  private get parapet() { return this.track.sea && ['mediterranean', 'moor', 'savanna', 'desert', 'ghats'].includes(this.land.biome) ? new THREE.Color(this.pal.rock).lerp(new THREE.Color(0xffffff), 0.45).getHex() : 0; }
+  private get parapet() { return this.track.sea && ['mediterranean', 'moor', 'savanna', 'desert', 'ghats', 'atlas', 'sahel', 'anatolia', 'karst', 'volcanic', 'plateau', 'rift'].includes(this.land.biome) ? new THREE.Color(this.pal.rock).lerp(new THREE.Color(0xffffff), 0.45).getHex() : 0; }
 
   private railSide(side: 0 | 1) {
     const { track } = this;
@@ -465,7 +465,7 @@ export class World {
     for (const b of track.bumps) add(b.height > 0 ? 'hump' : 'dip', b.s - 34);
     const post = new THREE.MeshStandardMaterial({ color: 0x9aa09f, roughness: 0.6 });
     for (const [icon, list] of spots) {
-      const map = warningTexture(land.signs.warning, icon);
+      const map = warningTexture(land.signs.warning, icon, land.signs.paper, land.signs.rim);
       const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.4, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: pal.dark * 0.4 }), list.length);
       const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 1.5, 0.09).translate(0, 0.75, 0), post, list.length);
       list.forEach((s, k) => {
@@ -570,6 +570,13 @@ export class World {
     const leafy = mergeGeometries([trunk(2).toNonIndexed(), blob(1.5, 0, 3, 0, 0xffffff), blob(1.1, 0.9, 2.5, 0.5, 0xe2e2e2), blob(1.0, -0.8, 2.6, -0.6, 0xd6d6d6)]);
     const cone = (r: number, h: number, y: number, shade: number, n = 7) => paint(new THREE.ConeGeometry(r, h, n).translate(0, y, 0), shade).toNonIndexed();
     const stem = (r: number, h: number, color: number, x = 0, y = h / 2, z = 0) => paint(new THREE.CylinderGeometry(r * 0.85, r, h, 6).translate(x, y, z), color).toNonIndexed();
+    /** Trees are tinted by their leaves, trunk and all. Undo that for pale bark. */
+    const bark = (g: THREE.BufferGeometry, which: 0 | 1) => {
+      const a = g.getAttribute('color'), m = new THREE.Color(0), list = which ? pal.leaves : pal.conifer;
+      for (const c of list) m.add(new THREE.Color(c).multiplyScalar(1 / list.length));
+      for (let i = 0; i < a.count; i++) a.setXYZ(i, Math.min(6, a.getX(i) / m.r), Math.min(6, a.getY(i) / m.g), Math.min(6, a.getZ(i) / m.b));
+      return g;
+    };
     const shapes: Record<Plant, () => THREE.BufferGeometry> = {
       conifer: () => conifer, leafy: () => leafy,
       cypress: () => mergeGeometries([stem(0.12, 0.8, 0x5a4636), cone(0.75, 1.6, 1.3, 0xe0e0e0), cone(0.8, 4.6, 3.6, 0xffffff)]),
@@ -578,9 +585,14 @@ export class World {
       scrub: () => mergeGeometries([paint(new THREE.IcosahedronGeometry(0.95, 0).scale(1, 0.75, 1).translate(0, 0.72, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(0.65, 0).scale(1, 0.75, 1).translate(0.9, 0.6, 0.35), 0xdcdcdc)]),
       acacia: () => mergeGeometries([stem(0.17, 2.7, 0x6b5440), paint(new THREE.IcosahedronGeometry(1.55, 1).scale(1.15, 0.28, 1.15).translate(0, 3.1, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(1.1, 1).scale(1.1, 0.26, 1.1).translate(0.8, 2.6, 0.5), 0xdedede)]),
       pine: () => mergeGeometries([stem(0.17, 4.4, 0x6b4f3a), paint(new THREE.IcosahedronGeometry(1.7, 1).scale(1.2, 0.36, 1.2).translate(0, 4.8, 0), 0xffffff), paint(new THREE.IcosahedronGeometry(1.2, 1).scale(1.15, 0.36, 1.15).translate(-0.7, 4.4, 0.6), 0xdcdcdc)]),
+      gum: () => mergeGeometries([bark(stem(0.16, 4.2, 0xd8cdbc), 0), bark(stem(0.09, 1.9, 0xcfc2b0, 0.55, 3.4), 0), blob(1.15, 0.1, 5, 0, 0xffffff), blob(0.85, 1, 4.4, 0.4, 0xe2e2e2), blob(0.8, -0.9, 4.2, -0.4, 0xd2d2d2)]),
+      bamboo: () => mergeGeometries([[0, 0, 5.6], [0.5, 0.35, 4.8], [-0.45, 0.4, 5.1], [0.1, -0.55, 4.4]].flatMap(([x, z, h]) => [stem(0.07, h, 0xb9c878, x, h / 2, z), paint(new THREE.IcosahedronGeometry(0.62, 0).scale(1, 1.7, 1).translate(x * 1.5, h - 0.4, z * 1.5), 0xffffff).toNonIndexed()])),
+      fern: () => mergeGeometries([stem(0.17, 2.9, 0x4a3a2c), ...Array.from({ length: 11 }, (_, k) => paint(new THREE.BoxGeometry(1.9, 0.06, 0.55).translate(0.95, 0, 0).rotateZ(k % 2 ? -0.22 : 0.12).rotateY((k / 11) * Math.PI * 2).translate(0, 2.95, 0), k % 2 ? 0xffffff : 0xc8c8c8).toNonIndexed())]),
+      birch: () => mergeGeometries([bark(stem(0.12, 3.4, 0xeeeae0), 1), stem(0.125, 0.16, 0x2c2a28, 0, 1.1), stem(0.122, 0.12, 0x2c2a28, 0, 1.9), blob(1.15, 0, 3.7, 0, 0xffffff), blob(0.85, 0.3, 4.8, 0.1, 0xe6e6e6)]),
+      poplar: () => mergeGeometries([stem(0.13, 1.1, 0x7a6a56), paint(new THREE.IcosahedronGeometry(1, 1).scale(0.78, 2.7, 0.78).translate(0, 3.5, 0), 0xffffff)]),
       boulder: () => paint(new THREE.IcosahedronGeometry(1.1, 0).scale(1.2, 0.75, 1).translate(0, 0.45, 0), 0xffffff),
     };
-    const HEIGHT: Record<Plant, number> = { conifer: 6.2, leafy: 4.6, cypress: 5.9, palm: 4.9, cactus: 3.4, scrub: 1.6, acacia: 3.6, pine: 5.5, boulder: 1.3 };
+    const HEIGHT: Record<Plant, number> = { conifer: 6.2, leafy: 4.6, cypress: 5.9, palm: 4.9, cactus: 3.4, scrub: 1.6, acacia: 3.6, pine: 5.5, gum: 6, bamboo: 6, fern: 3.4, birch: 5.6, poplar: 6.2, boulder: 1.3 };
     // Grouped into tiles so the ones off screen are never drawn.
     const TILE = 64;
     const tiles = [new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>(), new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>()];
@@ -677,7 +689,7 @@ function grain() {
   return t;
 }
 /** A warning sign: yellow diamond, or white triangle with a red border. */
-function warningTexture(shape: 'diamond' | 'triangle', icon: string) {
+function warningTexture(shape: 'diamond' | 'triangle', icon: string, paper = '#f7f6f0', rim = '#d3261c') {
   return canvasTexture(128, 128, (c) => {
     c.clearRect(0, 0, 128, 128);
     const path = (pts: number[][]) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
@@ -685,7 +697,7 @@ function warningTexture(shape: 'diamond' | 'triangle', icon: string) {
     if (shape === 'diamond') {
       path([[64, 6], [122, 64], [64, 122], [6, 64]]); c.fillStyle = '#f5b700'; c.fill();
       path([[64, 13], [115, 64], [64, 115], [13, 64]]); c.strokeStyle = '#16181a'; c.lineWidth = 4; c.stroke();
-    } else { path([[64, 14], [118, 110], [10, 110]]); c.fillStyle = '#f7f6f0'; c.fill(); c.strokeStyle = '#d3261c'; c.lineWidth = 13; c.stroke(); }
+    } else { path([[64, 14], [118, 110], [10, 110]]); c.fillStyle = paper; c.fill(); c.strokeStyle = rim; c.lineWidth = 13; c.stroke(); }
     c.strokeStyle = c.fillStyle = '#16181a'; c.lineWidth = 9; c.lineCap = 'round';
     c.translate(64, shape === 'diamond' ? 64 : 76); c.scale(shape === 'diamond' ? 1 : 0.72, shape === 'diamond' ? 1 : 0.72);
     if (icon === 'left') c.scale(-1, 1);

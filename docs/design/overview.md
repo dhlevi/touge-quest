@@ -29,7 +29,7 @@ src/sim/      The game. Pure TypeScript, no DOM or Three.js, deterministic.
   replay.ts     recordings and rewinding
   conditions.ts weather, season, tyre compounds, puddles and ice patches
   paint.ts      colours and liveries
-  country.ts    fifteen countries: climate, driving side, signs, names, gravel, hazards. Colours are in render/palette.ts
+  country.ts    twenty-seven countries: climate, driving side, signs, names, gravel, hazards. Colours are in render/palette.ts
   crowd.ts      where people stand to watch
   (a coast road is a Track option: `coast`. It has its own sections in track.ts and is drawn by render/coast.ts)
   fog.ts        where fog lies, how far you can see in it, how much it slows a driver

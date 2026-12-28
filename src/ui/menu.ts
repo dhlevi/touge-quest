@@ -129,7 +129,7 @@ export class Menu {
             svg(`<svg class="shield" viewBox="0 0 100 90" aria-hidden="true"><path d="M26 4h48q5 0 7.500 4l16 32q2.500 5 0 10l-16 32q-2.500 4-7.500 4H26q-5 0-7.500-4l-16-32q-2.500-5 0-10l16-32Q21 4 26 4z" fill="${land.signs.shield}" stroke="#fff" stroke-width="4"/>${land.id === 'japan' ? '<text x="50" y="30" lang="ja">県道</text>' : ''}<text x="50" y="${land.id === 'japan' ? 66 : 58}" class="num">${id.route}</text></svg>`),
             h('div', {}, h('h2', {}, land.id === 'japan' && !s.coast ? `${id.name} Pass` : id.name), h('div', { class: 'seed' }, h('label', { for: 'seed' }, 'Seed'), seed, h('button', { type: 'button', 'data-key': 'reroll', onclick: () => this.set({ seed: randomSeed() }) }, 'New road')))),
           h('div', { class: 'pass-body' }, this.map, h('div', { class: 'stack' },
-            this.choice('country', 'Country', Object.values(COUNTRIES).map((c) => [c.id, c.name])),
+            h('fieldset', { class: 'choice countries' }, h('legend', {}, 'Country'), ...[...new Set(Object.values(COUNTRIES).map((c) => c.continent))].map((k) => h('div', { role: 'group', 'aria-label': k }, h('span', {}, k), ...Object.values(COUNTRIES).filter((c) => c.continent === k).map((c) => h('button', { type: 'button', 'aria-pressed': s.country === c.id, 'data-key': `country-${c.id}`, onclick: () => this.set({ country: c.id }) }, c.name))))),
             this.choice('coast', 'Where', [[false, 'In the mountains'], [true, 'By the sea']]),
             this.choice('road', 'Road', (Object.keys(ROAD_NAME) as RoadKind[]).map((r) => [r, ROAD_NAME[r]])),
             this.choice('direction', 'Direction', [['downhill', 'Downhill'], ['uphill', 'Uphill']]),

@@ -53,6 +53,7 @@ export type BodyKind = 'kei' | 'saloon' | 'lorry' | 'cone' | 'board' | 'digger' 
 const BEAST: Record<AnimalKind, { length: number; width: number; mass: number }> = {
   deer: { length: 1.6, width: 0.5, mass: 80 }, sheep: { length: 1.2, width: 0.5, mass: 70 }, goat: { length: 1.2, width: 0.45, mass: 50 }, boar: { length: 1.3, width: 0.5, mass: 90 }, moose: { length: 2.7, width: 0.8, mass: 420 }, cow: { length: 2.3, width: 0.75, mass: 500 },
   capybara: { length: 1.1, width: 0.45, mass: 50 }, guanaco: { length: 1.8, width: 0.55, mass: 110 }, camel: { length: 2.8, width: 0.8, mass: 480 }, antelope: { length: 1.7, width: 0.5, mass: 120 },
+  buffalo: { length: 2.5, width: 0.85, mass: 600 }, kangaroo: { length: 1.2, width: 0.5, mass: 60 }, monkey: { length: 0.7, width: 0.35, mass: 9 }, giraffe: { length: 2.6, width: 0.8, mass: 900 }, reindeer: { length: 1.9, width: 0.6, mass: 150 }, bear: { length: 2, width: 0.85, mass: 300 },
 };
 const SIZE: Record<BodyKind, { length: number; width: number; mass: number }> = {
   kei: { length: 3.4, width: 1.48, mass: 780 }, saloon: { length: 4.5, width: 1.7, mass: 1300 }, lorry: { length: 6.2, width: 2.1, mass: 4200 },

@@ -40,7 +40,7 @@ road tonight: slow enough to see, quick enough to finish. The game saves by itse
 How you drive becomes who you are. Clean drivers get invitations, drifters draw crowds, and people you hit remember it.
 Region > How you drive shows what you are known for, and the list of regulars shows who has a problem with you.
 
-Pick one of fifteen countries to start in. It decides the side of the road, the seasons, the landscape and signs, how much
+Pick one of twenty-seven countries to start in. It decides the side of the road, the seasons, the landscape and signs, how much
 of the road is gravel, and what is likely to be standing on it. Deserts have no winter, but they have dust and sand.
 Moving to a new region takes you into the next season.
 

@@ -8,7 +8,7 @@ import type { Palette } from './palette';
 import { finish, paint, shadowed } from './world';
 
 /** Shallow and deep water, house walls and roofs. */
-interface Shore { sea: [number, number]; walls: number[]; roofs: number[]; flat?: boolean }
+interface Shore { sea: [number, number]; walls: number[]; roofs: number[]; flat?: boolean; shutter?: number }
 const PASTEL = [0xf0d9a8, 0xe8a77e, 0xf2e6cf, 0xe9c46a, 0xd98c6a, 0xf0c9b0], TILE = [0xb5573a, 0xc4684a, 0xa64d34];
 const WARM: Shore = { sea: [0x3fc0b8, 0x12688f], walls: PASTEL, roofs: TILE };
 const COLD: Shore = { sea: [0x5d9a9a, 0x24505f], walls: [0xe9e6da, 0xd6d2c4, 0xc9b79c], roofs: [0x4b525a, 0x5a5f63, 0x6a4a42] };
@@ -17,6 +17,18 @@ const SHORES: Partial<Record<Biome, Shore>> = {
   tropical: { ...WARM, sea: [0x55c4a0, 0x1b7080] }, ghats: { ...WARM, sea: [0x5fb89c, 0x1f6672] },
   desert: { sea: [0x4fd0c4, 0x0f6f9c], walls: [0xe8d6ae, 0xf1e6cc, 0xd9bd8c], roofs: [0xe0cba0], flat: true },
   canyon: { sea: [0x5fb0ac, 0x1c5a7c], walls: [0xf0ece0, 0xb9c9c9, 0xd9b48c], roofs: [0x6b5a50, 0x5a6266] },
+  karst: { sea: [0x63b3a0, 0x1f6070], walls: [0xf0ede4, 0xdcd6c8, 0xc8c2b4], roofs: [0x3c4246, 0x4a5054] },
+  outback: { sea: [0x4cc8c4, 0x11608c], walls: [0xf2eee0, 0xd8cdb4, 0xb9c4b8], roofs: [0x8f9a9e, 0x9c4a38, 0x5f7a6a] },
+  fern: { sea: [0x4fb0a8, 0x175a74], walls: [0xf4f2ea, 0xdfe4dc, 0xe6d8a8], roofs: [0x9c3c30, 0x4a6a58, 0x6c7478] },
+  granite: { sea: [0x55b0b4, 0x1a5478], walls: [0xe9e4d8, 0xd4ccbc, 0xc9d4d8], roofs: [0x2f6a94, 0xb0563c, 0x4b5358] },
+  volcanic: { ...WARM, sea: [0x4fc0ac, 0x16646e], walls: [0xeadfc4, 0xf2ead4, 0xb8d0b8], roofs: [0xa8502f, 0x8c4428, 0x6a4a38] },
+  plateau: { ...WARM, sea: [0x5fb8a0, 0x1f6470], walls: [0xe8cf9c, 0xd8a878, 0xf0e4cc], roofs: [0x8a5a44, 0x9a9e9c, 0xa8482e] },
+  rift: { ...WARM, sea: [0x58d0c0, 0x147896], walls: [0xf6f2e6, 0xeee4cc], roofs: [0xa88c5c, 0x947a50] },
+  atlas: { sea: [0x48b4b0, 0x145c80], walls: [0xd8946a, 0xe6b48c, 0xf2e8d8], roofs: [0xc88a60], flat: true },
+  sahel: { sea: [0x44c8c8, 0x0f6496], walls: [0xf8f6f0, 0xf2f0ea], roofs: [0xf0ede4], flat: true, shutter: 0x2a62b0 },
+  nordic: { sea: [0x5a94a0, 0x20485c], walls: [0x9a3328, 0xa83a2c, 0x8c2c24, 0xe8d9a8], roofs: [0x3c4044, 0x4c4644] },
+  taiga: { sea: [0x5c8c94, 0x213f50], walls: [0x7a6248, 0x4f7a8c, 0x5f8a5c, 0xb89a5c], roofs: [0x4c5458, 0x6a4a40] },
+  anatolia: { sea: [0x3cc4c0, 0x0f6494], walls: [0xf6f1e4, 0xf0e2c4, 0xe8c8a0], roofs: TILE },
   japan: { sea: [0x4fa5a5, 0x1d5672], walls: [0xe6dfcd, 0xcfc4ae, 0x9b8a72], roofs: [0x3f4850, 0x4d565d, 0x54636b] },
 };
 
@@ -141,7 +153,7 @@ export class Coast {
     // Shutters by day, lamplight by night.
     const panes: THREE.BufferGeometry[] = [];
     for (const x of [-0.27, 0.27]) for (const side of [-1, 1]) { panes.push(new THREE.BoxGeometry(0.16, 1.1, 0.03).translate(x, 0, side * 0.5)); panes.push(new THREE.BoxGeometry(0.03, 1.1, 0.16).translate(side * 0.5, 0, x)); }
-    const pane = new THREE.InstancedMesh(mergeGeometries(panes), new THREE.MeshStandardMaterial({ color: pal.dark > 0.3 ? 0xffd08a : 0x4d6460, emissive: 0xffa84a, emissiveIntensity: pal.dark * 1.3, roughness: 0.6 }), n);
+    const pane = new THREE.InstancedMesh(mergeGeometries(panes), new THREE.MeshStandardMaterial({ color: pal.dark > 0.3 ? 0xffd08a : look.shutter ?? 0x4d6460, emissive: 0xffa84a, emissiveIntensity: pal.dark * 1.3, roughness: 0.6 }), n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color(), white = new THREE.Color(0xf2f5f7);
     spots.forEach((o, i) => {
       q.setFromAxisAngle(up, o.a);

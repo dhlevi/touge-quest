@@ -11,12 +11,15 @@ import { paint } from './world';
 const COLORS = [0xd8dcd8, 0x8d9aa5, 0x6f8f86, 0xb7a98a, 0x9c5a4a, 0x4e5f78];
 
 /** Leg length, body length, height and width, neck length and lean, colour, and anything on top. */
-const BEASTS: Record<AnimalKind, { leg: number; l: number; h: number; w: number; neck: number; lean: number; color: number; head?: number; hump?: boolean; horns?: number }> = {
+const BEASTS: Record<AnimalKind, { leg: number; l: number; h: number; w: number; neck: number; lean: number; color: number; head?: number; hump?: boolean; horns?: number; /** Stands on its back legs. */ upright?: boolean; tail?: number; spots?: number }> = {
   deer: { leg: 0.62, l: 1.05, h: 0.42, w: 0.34, neck: 0.5, lean: 0.6, color: 0xa9713f, horns: 0.4 }, sheep: { leg: 0.3, l: 0.95, h: 0.6, w: 0.58, neck: 0.12, lean: 0.8, color: 0xeeeade, head: 0x2a2826 },
   goat: { leg: 0.42, l: 0.85, h: 0.42, w: 0.34, neck: 0.28, lean: 0.6, color: 0xd8cbb4, horns: 0.22 }, boar: { leg: 0.28, l: 1.1, h: 0.56, w: 0.42, neck: 0.05, lean: 1.3, color: 0x4a3c32 },
   moose: { leg: 1.05, l: 1.8, h: 0.78, w: 0.6, neck: 0.5, lean: 0.9, color: 0x4d3828, horns: 0.85 }, cow: { leg: 0.62, l: 1.65, h: 0.72, w: 0.66, neck: 0.25, lean: 0.95, color: 0xe6ddcc, horns: 0.3 },
   capybara: { leg: 0.2, l: 0.85, h: 0.46, w: 0.42, neck: 0.05, lean: 1.2, color: 0x8a5f3a }, guanaco: { leg: 0.75, l: 1.1, h: 0.45, w: 0.38, neck: 0.8, lean: 0.25, color: 0xc48a52, head: 0x6f665c },
   camel: { leg: 1.15, l: 1.7, h: 0.72, w: 0.6, neck: 0.95, lean: 0.7, color: 0xc79a62, hump: true }, antelope: { leg: 0.72, l: 1.15, h: 0.48, w: 0.36, neck: 0.5, lean: 0.55, color: 0xb87a45, horns: 0.55 },
+  buffalo: { leg: 0.6, l: 1.75, h: 0.85, w: 0.78, neck: 0.15, lean: 1.2, color: 0x4a474a, horns: 0.55 }, kangaroo: { leg: 0.42, l: 0.42, h: 0.8, w: 0.38, neck: 0.16, lean: 0.3, color: 0xb07a50, upright: true, tail: 0.95 },
+  monkey: { leg: 0.24, l: 0.46, h: 0.24, w: 0.22, neck: 0.2, lean: 0.15, color: 0x8a7660, head: 0xc79a80, tail: 0.5 }, giraffe: { leg: 1.75, l: 1.5, h: 0.75, w: 0.6, neck: 1.9, lean: 0.35, color: 0xdcae62, horns: 0.2, spots: 0x9a5f2c },
+  reindeer: { leg: 0.7, l: 1.3, h: 0.55, w: 0.45, neck: 0.4, lean: 0.8, color: 0x9a8a78, head: 0x6c5c4e, horns: 0.75 }, bear: { leg: 0.42, l: 1.5, h: 0.8, w: 0.8, neck: 0.1, lean: 1.1, color: 0x5a3f2a, tail: 0.1 },
 };
 
 /** Everything on the road that isn't racing. Rebuilt after a rewind. */
@@ -48,7 +51,7 @@ export class RoadProps {
     for (const { mesh, site: si, body, blink } of this.items) {
       const site = this.race.road.sites[si], b = site.bodies[body];
       mesh.visible = !b.gone;
-      const beast = b.kind === 'animal', hop = b.dive > 0 && b.dive < 1 ? (beast ? Math.abs(Math.sin(b.dive * Math.PI * 3)) * 0.4 : Math.sin(b.dive * Math.PI) * 0.9) : 0;
+      const beast = b.kind === 'animal', hop = b.dive > 0 && b.dive < 1 ? (beast ? Math.abs(Math.sin(b.dive * Math.PI * 3)) * (this.race.country.animal === 'kangaroo' ? 1.1 : 0.4) : Math.sin(b.dive * Math.PI) * 0.9) : 0;
       mesh.position.set(b.x, b.y + hop, b.z);
       // Divers end up face down in the ferns, unharmed and furious.
       mesh.rotation.set(0, -b.yaw, 0);
@@ -110,8 +113,11 @@ export class RoadProps {
           [box(a.l, a.h, a.w, 0, a.leg + a.h / 2, 0), shade],
           [new THREE.BoxGeometry(k * 0.75, a.neck + 0.25, k * 0.7).rotateZ(-a.lean).translate(a.l / 2 + Math.sin(a.lean) * a.neck * 0.45, top - 0.1 + Math.cos(a.lean) * a.neck * 0.45, 0), shade],
           [box(k * 1.5, k * 0.8, k * 0.75, nx + k * 0.4, ny, 0), face],
-          ...[-1, 1].flatMap((x) => [-1, 1].map((z): [THREE.BufferGeometry, number] => [box(0.11, a.leg + 0.1, 0.11, x * a.l * 0.4, a.leg / 2, z * a.w * 0.34), a.head ?? shade])),
+          ...(a.upright ? [-0.1] : [-1, 1]).flatMap((x) => [-1, 1].map((z): [THREE.BufferGeometry, number] => [box(0.11, a.leg + 0.1, 0.11, x * a.l * 0.4, a.leg / 2, z * a.w * 0.34), a.head ?? shade])),
         ];
+        if (a.upright) for (const z of [-1, 1]) parts.push([box(0.42, 0.09, 0.1, 0.1, 0.05, z * a.w * 0.34), shade], [new THREE.BoxGeometry(0.34, 0.07, 0.07).rotateZ(-0.5).translate(a.l / 2 + 0.12, top - 0.35, z * 0.13), shade], [box(0.07, 0.24, 0.05, nx + 0.1, ny + 0.28, z * 0.08), shade]);
+        if (a.tail) parts.push([new THREE.BoxGeometry(a.tail, a.h * 0.16, a.h * 0.16).rotateZ(a.upright ? 0.45 : -0.5).translate(-a.l / 2 - a.tail * 0.42, a.upright ? a.leg - 0.1 : a.leg + a.h * 0.9, 0), shade]);
+        if (a.spots) for (let i = 0; i < 9; i++) parts.push([box(0.26, 0.2, a.w + 0.03, a.l * (((i * 0.37) % 1) - 0.5) * 0.8, a.leg + a.h * (0.2 + 0.6 * ((i * 0.61) % 1)), 0), a.spots], [box(0.17, 0.2, k * 0.72, a.l / 2 + Math.sin(a.lean) * a.neck * (i / 10), top + Math.cos(a.lean) * a.neck * (i / 10), 0), i % 2 ? a.spots : shade]);
         if (a.hump) parts.push([new THREE.IcosahedronGeometry(0.42, 1).scale(1.1, 0.9, 0.8).translate(-0.05, top + 0.12, 0), shade]);
         if (a.horns) for (const z of [-1, 1]) parts.push([new THREE.BoxGeometry(0.07, a.horns, 0.07).rotateX(z * 0.6).translate(nx, ny + a.horns * 0.55, z * (0.1 + a.horns * 0.25)), 0xd8cdb8]);
         return { mesh: this.solid(parts, 1) };

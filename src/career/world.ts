@@ -60,7 +60,7 @@ export function makeRegion(run: string, index: number, country: CountryId = 'jap
     return { seed, length, ...id, road };
   });
   // Some run along the sea, most of them if the region is named after it.
-  const name = land.regions[index % land.regions.length], shore = new Rng(`${run}:shore:${index}`), share = land.coast.share && /coast|cost|côte|riviera|inlet|rimal|sagar|darya/i.test(name) ? 0.75 : land.coast.share;
+  const name = land.regions[index % land.regions.length], shore = new Rng(`${run}:shore:${index}`), share = land.coast.share && /coast|shore|cost|côte|riviera|inlet|rimal|sagar|darya/i.test(name) ? 0.75 : land.coast.share;
   for (const p of passes as Pass[]) {
     if (!shore.chance(share)) continue;
     p.coast = true;
@@ -69,7 +69,7 @@ export function makeRegion(run: string, index: number, country: CountryId = 'jap
   const names = shuffle(rng, land.people);
   const pool = CARS.filter((c) => c.price >= BAND[r][0] && c.price <= BAND[r][1]);
   // People mostly drive what is sold locally.
-  const origin: Origin = land.continent === 'Europe' ? 'europe' : land.continent.endsWith('America') ? 'america' : 'japan', taste = new Rng(`${run}:taste:${index}`);
+  const origin: Origin = land.cars ?? (land.continent === 'Europe' ? 'europe' : land.continent.endsWith('America') ? 'america' : 'japan'), taste = new Rng(`${run}:taste:${index}`);
   const local = pool.filter((c) => (c.origin ?? 'japan') === origin);
   const racers = Array.from({ length: 11 }, (_, i): Racer => {
     // An even spread from back-markers to the ones who could turn pro.
@@ -104,6 +104,8 @@ export function weatherOn(run: string, day: number, country?: CountryId): Weathe
 /** Some nights fog settles on the mountains, mostly after rain. In a desert it is dust. */
 export function fogDay(run: string, day: number, country?: CountryId): FogKind | undefined {
   const rng = new Rng(`${run}:fog:${day}`), weather = weatherOn(run, day, country), { dust } = countryOf(country);
+  // Rain washes dust out of the air.
+  if (dust && weather === 'rain') return undefined;
   if (!rng.chance(quarterOn(day, country).fog + (weather === 'rain' ? 0.12 : 0))) return undefined;
   // Rain hangs on the tops; still, dry air sinks into the valley. Dust never gets up there at all.
   return rng.chance(0.3) ? 'bank' : dust || rng.chance(weather === 'dry' ? 0.75 : 0.3) ? 'valley' : 'cloud';

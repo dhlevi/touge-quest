@@ -313,3 +313,7 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 .averages th:first-child { text-align: left; padding-left: 0; }
 .averages thead th { color: var(--dim); font-size: 15.5px; border-bottom: 1px solid var(--line); }
 .averages .me :is(th, td) { color: var(--sign); font-weight: 700; }
+
+/* Countries by continent */
+.countries > div + div { margin-top: 5px; }
+.countries > div > span { flex-basis: 100%; color: var(--dim); font-size: 15px; line-height: 1.2; }

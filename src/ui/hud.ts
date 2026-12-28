@@ -90,7 +90,7 @@ export class Hud {
       h('div', { class: 'hud-top' },
         h('div', { class: 'clock', 'data-id': 'clock' }, '0:00.00'),
         h('div', { class: 'gap', 'data-id': 'gap' })),
-      h('div', { class: 'sign', 'data-id': 'sign' }, svg(`<svg viewBox="0 0 100 100">${race.country.signs.warning === 'diamond' ? '<rect x="17" y="17" width="66" height="66" rx="7" transform="rotate(45 50 50)" fill="#f5b700" stroke="#14171a" stroke-width="2.5"/><g data-id="arrow"></g>' : '<path d="M50 9 94 87H6z" fill="#f7f6f0" stroke="#d3261c" stroke-width="9" stroke-linejoin="round"/><g transform="translate(19 28) scale(.62)"><g data-id="arrow"></g></g>'}</svg>`), h('span', { 'data-id': 'signDist' })),
+      h('div', { class: 'sign', 'data-id': 'sign' }, svg(`<svg viewBox="0 0 100 100">${race.country.signs.warning === 'diamond' ? '<rect x="17" y="17" width="66" height="66" rx="7" transform="rotate(45 50 50)" fill="#f5b700" stroke="#14171a" stroke-width="2.5"/><g data-id="arrow"></g>' : `<path d="M50 9 94 87H6z" fill="${race.country.signs.paper ?? '#f7f6f0'}" stroke="${race.country.signs.rim ?? '#d3261c'}" stroke-width="9" stroke-linejoin="round"/><g transform="translate(19 28) scale(.62)"><g data-id="arrow"></g></g>`}</svg>`), h('span', { 'data-id': 'signDist' })),
       h('div', { class: 'hazard', 'data-id': 'hazard' }, svg('<svg viewBox="0 0 60 54" aria-hidden="true"><path d="M30 4 57 50H3z" fill="#fff" stroke="#e0402c" stroke-width="7" stroke-linejoin="round"/><path d="M30 20v14" stroke="#14171a" stroke-width="5" stroke-linecap="round"/><circle cx="30" cy="42" r="3" fill="#14171a"/></svg>'), h('span', { 'data-id': 'hazardText' })),
       h('div', { class: 'toast', 'data-id': 'toast', role: 'status' }),
       h('div', { class: 'task', 'data-id': 'task' }),

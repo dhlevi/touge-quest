@@ -22,6 +22,9 @@ describe('countries', () => {
     expect(c.id).toBe(id);
     expect(c.year).toHaveLength(4);
     for (const x of c.year) expect(x.rain + x.snow + x.ice).toBeLessThan(1);
+    expect(new Set(c.year.map((x) => x.name)).size).toBe(4);
+    for (const p of [...c.regions, ...c.words, ...c.people, ...c.pros, ...(c.coast.share ? c.coast.words : []), c.blurb]) expect(p).toMatch(/^\S(.*\S)?$/);
+    expect(new Set(c.words).size).toBe(c.words.length);
     expect(new Set(c.people).size).toBe(c.people.length);
     expect(c.people.length).toBeGreaterThan(20);
     expect(new Set(c.regions).size).toBeGreaterThanOrEqual(5);
@@ -42,6 +45,10 @@ describe('countries', () => {
     expect(wet('england')).toBeGreaterThan(wet('italy'));
     expect(white('canada')).toBeGreaterThan(white('japan'));
     for (let d = 1; d < 200; d++) expect(fogDay('w', d, 'egypt')).not.toBe('cloud');
+    for (const id of ['nigeria', 'indonesia', 'kenya', 'tunisia'] as CountryId[]) expect(white(id)).toBe(0);
+    for (const id of ['sweden', 'russia', 'southkorea', 'turkey', 'morocco'] as CountryId[]) expect(white(id)).toBeGreaterThan(0.08);
+    // Rain settles the dust.
+    for (let d = 1; d < 400; d++) if (weatherOn('w', d, 'nigeria') === 'rain') expect(fogDay('w', d, 'nigeria')).toBeUndefined();
   });
 
   it('drive on their own side', () => {
@@ -53,6 +60,8 @@ describe('countries', () => {
     expect(lane('japan')).toEqual([-1, 1]);
     expect(lane('india')).toEqual([-1, 1]);
     expect(lane('canada')).toEqual([1, -1]);
+    for (const id of ['australia', 'newzealand', 'indonesia', 'kenya'] as CountryId[]) expect(lane(id)).toEqual([-1, 1]);
+    for (const id of ['china', 'southkorea', 'nigeria', 'morocco', 'tunisia', 'sweden', 'russia', 'turkey'] as CountryId[]) expect(lane(id)).toEqual([1, -1]);
     expect(speedText(COUNTRIES.england, 26.82)).toBe('60 mph');
     expect(speedText(COUNTRIES.france, 27.78)).toBe('100 km/h');
   });

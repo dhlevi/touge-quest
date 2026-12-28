@@ -1,4 +1,5 @@
 import { carById, type CarSpec } from '../sim/cars';
+import { num, t as tr } from '../text';
 import type { LineMode } from '../sim/guide';
 import { RoadSurface, TYRES, type TyreId } from '../sim/conditions';
 import { estimateTime, RacingLine } from '../sim/driver';
@@ -75,10 +76,11 @@ export interface State {
   style: { clean: number; dirty: number; drift: number; fast: number };
   stats: { races: number; wins: number; wrecks: number; best: number; bets: number };
   /** Newest first. */
-  diary: { day: number; text: string }[];
+  /** English, with gaps to fill, so it can be read back in any language. */
+  diary: { day: number; text: string; vars?: Words }[];
   /** Set while an event is being driven, so closing the window counts as walking away. */
   pending: Activity | null;
-  over: null | { won: boolean; text: string };
+  over: null | { won: boolean; text: string; vars?: Words };
 }
 
 /** What a finished race means for the career, taken from the sim. */
@@ -110,7 +112,8 @@ export function outcomeOf(race: Race, playerDrives: boolean): Outcome {
 
 export interface Fame { name: 'Gentleman' | 'Menace' | 'Drifter' | 'Rocket'; level: number }
 
-export interface Report { title: string; tone: 'good' | 'bad' | 'flat'; lines: [string, string][]; notes: string[] }
+type Words = Record<string, string | number>;
+export interface Report { /** You know more of the racing line than you did. */ learnt?: boolean;  title: string; tone: 'good' | 'bad' | 'flat'; lines: [string, string][]; notes: string[] }
 
 export const STARTERS = [{ carId: 'hotaru', extra: 0 }, { carId: 'kuma', extra: -700 }, { carId: 'tanuki', extra: -1900 }];
 
@@ -132,7 +135,7 @@ export class Career {
       stats: { races: 0, wins: 0, wrecks: 0, best: 0, bets: 0 }, diary: [], pending: null, over: null,
     });
     c.restock();
-    c.note(`Arrived in ${c.s.region.name} with a tired ${specOf(c.s.cars[0]).name} and $${c.s.money}.`);
+    c.note('Arrived in {place} with a tired {car} and {money}.', { place: c.s.region.name, car: specOf(c.s.cars[0]).name, money: `$${c.s.money}` });
     return c;
   }
 
@@ -144,21 +147,21 @@ export class Career {
   get repNeeded() { return B.REP_FOR_PRO(this.r); }
   racer(id: string): Racer { return id === this.s.region.pro.id ? this.s.region.pro : this.s.region.racers.find((x) => x.id === id)!; }
   spec(r: Racer): CarSpec { return specOf(r); }
-  note(text: string) { this.s.diary.unshift({ day: this.s.day, text }); this.s.diary.length = Math.min(this.s.diary.length, 40); }
+  note(text: string, vars?: Words) { this.s.diary.unshift({ day: this.s.day, text, ...(vars && { vars }) }); this.s.diary.length = Math.min(this.s.diary.length, 40); }
 
   /** Why the active car can't be driven tonight, or null if it can. */
   grounded(): string | null {
     const c = this.car;
-    if (!c) return 'You have no car';
-    if (c.job) return `In the workshop for ${days(c.job.days)}`;
+    if (!c) return tr('You have no car');
+    if (c.job) return tr('In the workshop for {days}', { days: days(c.job.days) });
     return null;
   }
   /** Why an offer can't be taken, or null if it can. */
   blocked(o: Offer): string | null {
     const g = this.grounded();
     if (g) return g;
-    if (!allows(o.rule, specOf(this.car!))) return 'Your car is not eligible';
-    if (o.stake > this.s.money) return 'You can’t cover the stake';
+    if (!allows(o.rule, specOf(this.car!))) return tr('Your car is not eligible');
+    if (o.stake > this.s.money) return tr('You can’t cover the stake');
     return null;
   }
 
@@ -171,7 +174,10 @@ export class Career {
     const { s } = this, key = s.region.passes[pass].seed, before = this.lineFor(pass);
     s.known[key] = (s.known[key] ?? 0) + 1;
     const now = this.lineFor(pass);
-    if (now !== before) rep.notes.push(`You know ${s.region.passes[pass].name} better: ${{ off: '', shape: 'racing line through the corners', corners: 'braking points', on: 'the whole racing line' }[now]} unlocked.`);
+    if (now !== before) {
+      rep.learnt = true;
+      rep.notes.push(tr(now === 'shape' ? 'You know {place} better: racing line through the corners unlocked.' : now === 'corners' ? 'You know {place} better: braking points unlocked.' : 'You know {place} better: the whole racing line unlocked.', { place: s.region.passes[pass].name }));
+    }
   }
 
   /** What people call you, once they call you anything, and how widely: 1 to 3. */
@@ -210,7 +216,7 @@ export class Career {
     return spot && spot.day === day && spot.pass === v.pass && spot.direction === v.direction ? spot.found : null;
   }
   spotterBlocked(): string | null {
-    return this.grounded() ?? (this.s.spot?.day === this.s.day ? 'No time for another tonight' : null);
+    return this.grounded() ?? (this.s.spot?.day === this.s.day ? tr('No time for another tonight') : null);
   }
 
   /** Tonight's safety touge, some nights. */
@@ -242,7 +248,7 @@ export class Career {
       const split = B.SPLIT[n + 1];
       const prizes = split.map((p, k) => Math.round((pot * p + (k === 0 ? (kind === 'meet' ? 0 : stake * draw) : 0)) / 10) * 10);
       const rep = this.repTable(n, level * (kind === 'meet' ? 0.55 : 1));
-      return { id: `${s.day}-${i}`, kind, title: kind === 'meet' ? 'Car park meet' : n === 1 ? `${rivals[0].name} wants a race` : `${n + 1}-car run`, rule, rivals: rivals.map((x) => x.id), stake, prizes, rep, ...this.venue(rng) };
+      return { id: `${s.day}-${i}`, kind, title: kind === 'meet' ? tr('Car park meet') : n === 1 ? tr('{name} wants a race', { name: rivals[0].name }) : tr('{n}-car run', { n: n + 1 }), rule, rivals: rivals.map((x) => x.id), stake, prizes, rep, ...this.venue(rng) };
     };
     const rules = (): Rule => {
       if (rng.chance(0.45)) return { kind: 'open' };
@@ -272,8 +278,8 @@ export class Career {
     if (!x || !rng.chance(0.65)) return null;
     const g = this.grudge(x), stake = Math.round((B.STAKE(this.r) * (1 + 0.25 * g)) / 50) * 50;
     return {
-      id: `${s.day}-grudge`, kind: 'grudge', title: `${x.name} has a score to settle`, rule: { kind: 'open' }, rivals: [x.id], stake, prizes: [Math.round((stake * (2.4 + 0.3 * g)) / 10) * 10],
-      rep: this.repTable(1, 1.3 + 0.2 * g), note: 'Expect elbows. Beat them without hitting them and it is over.', ...this.venue(rng),
+      id: `${s.day}-grudge`, kind: 'grudge', title: tr('{name} has a score to settle', { name: x.name }), rule: { kind: 'open' }, rivals: [x.id], stake, prizes: [Math.round((stake * (2.4 + 0.3 * g)) / 10) * 10],
+      rep: this.repTable(1, 1.3 + 0.2 * g), note: tr('Expect elbows. Beat them without hitting them and it is over.'), ...this.venue(rng),
     };
   }
 
@@ -285,8 +291,8 @@ export class Career {
     if (!company.length) return null;
     const rivals = shuffle(rng, company).slice(0, n), purse = B.STAKE(this.r) * B.GENTLEMAN.purse[level - 1] * (1 + 0.15 * (n - 1));
     return {
-      id: `${s.day}-invite`, kind: 'invite', title: rng.pick(['By invitation only', 'A private evening', 'The hillclimb club requests your company']), rule: { kind: 'open' }, rivals: rivals.map((x) => x.id), stake: 0,
-      prizes: B.SPLIT[n + 1].map((p) => Math.round((purse * p) / 10) * 10), rep: this.repTable(n, 1.35), note: 'No stake. Hit another car twice and you go home with nothing.', ...this.venue(rng),
+      id: `${s.day}-invite`, kind: 'invite', title: rng.pick([tr('By invitation only'), tr('A private evening'), tr('The hillclimb club requests your company')]), rule: { kind: 'open' }, rivals: rivals.map((x) => x.id), stake: 0,
+      prizes: B.SPLIT[n + 1].map((p) => Math.round((purse * p) / 10) * 10), rep: this.repTable(n, 1.35), note: tr('No stake. Hit another car twice and you go home with nothing.'), ...this.venue(rng),
     };
   }
 
@@ -303,12 +309,12 @@ export class Career {
     const pot = stake * (n + 1) + B.STAKE(this.r) * B.EVENT.purse;
     const target = mode === 'regularity' ? regularityTarget(this.line(venue), this.surface(venue), this.localTyre(venue), carById(['hotaru', 'tanuki', 'cigale', 'falke', 'falke'][Math.min(4, this.r)]), this.country.mph) : undefined;
     return {
-      id: `${s.day}-event`, kind: 'event', mode, target, title: { drift: 'Drift contest', rally: 'Rally stage', regularity: 'Regularity rally' }[mode], rule: { kind: 'open' }, rivals: rivals.map((x) => x.id), stake,
+      id: `${s.day}-event`, kind: 'event', mode, target, title: { drift: tr('Drift contest'), rally: tr('Rally stage'), regularity: tr('Regularity rally') }[mode], rule: { kind: 'open' }, rivals: rivals.map((x) => x.id), stake,
       prizes: B.SPLIT[n + 1].map((p) => Math.round((pot * p) / 10) * 10), rep: this.repTable(n, 1.1), ...venue,
       note: {
-        drift: 'Most drift points wins, not first across the line. You do have to finish, and driving the wrong way gets you thrown out.',
-        rally: 'Closed road, one car at a time. Fastest run wins.',
-        regularity: `Alone, against the clock: average exactly ${speedText(this.country, target ?? 0)}. Early is as bad as late, and there are three secret checks before the finish.`,
+        drift: tr('Most drift points wins, not first across the line. You do have to finish, and driving the wrong way gets you thrown out.'),
+        rally: tr('Closed road, one car at a time. Fastest run wins.'),
+        regularity: tr('Alone, against the clock: average exactly {speed}. Early is as bad as late, and there are three secret checks before the finish.', { speed: speedText(this.country, target ?? 0) }),
       }[mode],
     };
   }
@@ -323,13 +329,13 @@ export class Career {
 
   proOffer(): Offer {
     const { s } = this, rng = new Rng(`${s.run}:pro:${this.r}`), stake = B.STAKE(this.r) * 2;
-    return { id: 'pro', kind: 'pro', title: `Challenge ${s.region.pro.name}`, rule: { kind: 'open' }, rivals: [s.region.pro.id], stake, prizes: [stake * 3], rep: [B.REP_PRO(this.r), 2], pass: rng.int(2, 4), direction: 'downhill', time: 'night' };
+    return { id: 'pro', kind: 'pro', title: tr('Challenge {name}', { name: s.region.pro.name }), rule: { kind: 'open' }, rivals: [s.region.pro.id], stake, prizes: [stake * 3], rep: [B.REP_PRO(this.r), 2], pass: rng.int(2, 4), direction: 'downhill', time: 'night' };
   }
   proBlocked(): string | null {
     const { s } = this;
-    if (s.proBeaten) return 'Already beaten';
-    if (s.rep < this.repNeeded) return `Needs ${this.repNeeded} reputation`;
-    if (s.day < s.proAgain) return `Come back in ${days(s.proAgain - s.day)}`;
+    if (s.proBeaten) return tr('Already beaten');
+    if (s.rep < this.repNeeded) return tr('Needs {n} reputation', { n: this.repNeeded });
+    if (s.day < s.proAgain) return tr('Come back in {days}', { days: days(s.proAgain - s.day) });
     return this.blocked(this.proOffer());
   }
 
@@ -456,13 +462,13 @@ export class Career {
   /** Walked away from a race in progress: the stake is gone and so is the evening. */
   forfeit(): Report {
     const { s } = this, a = s.pending!;
-    const rep: Report = { title: 'You drove home', tone: 'bad', lines: [], notes: [] };
+    const rep: Report = { title: tr('You drove home'), tone: 'bad', lines: [], notes: [] };
     if (a.kind === 'race') {
       s.rep = Math.max(0, s.rep - 2);
-      rep.lines.push(['Stake lost', cash(-a.offer.stake)], ['Reputation', '-2']);
+      rep.lines.push([tr('Stake lost'), cash(-a.offer.stake)], [tr('Reputation'), '-2']);
       if (a.offer.kind === 'pro') s.proAgain = s.day + B.PRO_COOLDOWN;
-      this.note(`Pulled out of a race. People noticed.`);
-    } else if (a.kind === 'watch' && a.bet) rep.lines.push(['Bet lost', cash(-a.bet.amount)]);
+      this.note('Pulled out of a race. People noticed.');
+    } else if (a.kind === 'watch' && a.bet) rep.lines.push([tr('Bet lost'), cash(-a.bet.amount)]);
     s.pending = null;
     if (a.kind === 'spotter') s.spot = { day: s.day, pass: a.venue.pass, direction: a.venue.direction, found: [] };
     else this.nextDay();
@@ -480,12 +486,12 @@ export class Career {
     s.stats.best = Math.max(s.stats.best, prize - o.stake);
     const dq = out.player?.dq, gain = rude || dq ? B.REP_WRECK : made ? o.rep[pos] : out.player?.wrecked ? B.REP_WRECK : 0;
     s.rep = Math.max(0, s.rep + gain);
-    rep.title = won ? 'You win' : made ? `${ordinal(pos + 1)} of ${n}` : dq ? 'Disqualified' : 'Did not finish';
-    if (dq) rep.notes.push(`${dq}. The marshals were not amused.`);
+    rep.title = won ? tr('You win') : made ? tr('{nth} of {n}', { nth: ordinal(pos + 1), n }) : dq ? tr('Disqualified') : tr('Did not finish');
+    if (dq) rep.notes.push(tr('{reason}. The marshals were not amused.', { reason: `@${dq}` }));
     rep.tone = won ? 'good' : made ? 'flat' : 'bad';
-    if (o.stake) rep.lines.push(['Stake', cash(-o.stake)]);
-    rep.lines.push(['Prize', prize ? cash(prize) : '$0'], ['Reputation', signed(gain)]);
-    if (rude) rep.notes.push('They asked you to leave. One does not do that at an invitation.');
+    if (o.stake) rep.lines.push([tr('Stake'), cash(-o.stake)]);
+    rep.lines.push([tr('Prize'), prize ? cash(prize) : '$0'], [tr('Reputation'), signed(gain)]);
+    if (rude) rep.notes.push(tr('They asked you to leave. One does not do that at an invitation.'));
     if (made) this.settleStyle(o, out, rep);
     this.settleScores(o, out, rep, won);
     this.saw(o.rivals, out, 1);
@@ -493,16 +499,16 @@ export class Career {
       if (won) {
         s.proBeaten = true;
         s.rewinds = Math.min(B.MAX_REWINDS, s.rewinds + 2);
-        rep.title = `${s.region.pro.name} is beaten`;
-        rep.notes.push(this.r >= B.LAST_REGION ? 'There is nobody left above you.' : 'Word travels. The next region is open to you.');
-        this.note(`Beat ${s.region.pro.name}. ${s.region.name} is yours.`);
-        if (this.r === B.LAST_REGION) s.over = { won: true, text: `Legend of the touge, in ${days(s.day)}.` };
+        rep.title = tr('{name} is beaten', { name: s.region.pro.name });
+        rep.notes.push(this.r >= B.LAST_REGION ? tr('There is nobody left above you.') : tr('Word travels. The next region is open to you.'));
+        this.note('Beat {name}. {place} is yours.', { name: s.region.pro.name, place: s.region.name });
+        if (this.r === B.LAST_REGION) s.over = { won: true, text: 'Legend of the touge, in {n} days.', vars: { n: s.day } };
       } else {
         s.proAgain = s.day + B.PRO_COOLDOWN;
-        rep.notes.push(`${s.region.pro.name} will give you another go in ${days(B.PRO_COOLDOWN)}.`);
+        rep.notes.push(tr('{name} will give you another go in {days}.', { name: s.region.pro.name, days: days(B.PRO_COOLDOWN) }));
       }
     }
-    if (won && o.kind !== 'pro') this.note(`Won ${o.mode ? `the ${o.title.toLowerCase()}` : o.kind === 'meet' ? 'the meet' : `$${prize}`} on ${s.region.passes[o.pass].name}.`);
+    if (won && o.kind !== 'pro') this.note(o.mode === 'drift' ? 'Won the drift contest on {place}.' : o.mode === 'rally' ? 'Won the rally stage on {place}.' : o.mode ? 'Won the regularity rally on {place}.' : o.kind === 'meet' ? 'Won the meet on {place}.' : 'Won {money} on {place}.', { place: s.region.passes[o.pass].name, money: `$${prize}` });
     this.record(o, out, rep);
   }
 
@@ -515,10 +521,10 @@ export class Career {
       if (x.pro) return;
       if (hits >= 2 || (hits && theirs)) {
         this.setGrudge(x, had + (theirs ? 2 : 1));
-        rep.notes.push(theirs ? `You put ${x.name} out of the race. That will not be forgotten.` : this.grudge(x) >= B.MAX_GRUDGE ? `${x.name} is out to get you.` : `${x.name} will remember that.`);
+        rep.notes.push(tr(theirs ? 'You put {name} out of the race. That will not be forgotten.' : this.grudge(x) >= B.MAX_GRUDGE ? '{name} is out to get you.' : '{name} will remember that.', { name: x.name }));
       } else if (!hits && had && (o.kind === 'grudge' ? won : true)) {
         this.setGrudge(x, o.kind === 'grudge' ? 0 : had - 1);
-        if (o.kind === 'grudge') { rep.notes.push(`${x.name} shakes your hand. It is settled.`); this.note(`Settled things with ${x.name}.`); }
+        if (o.kind === 'grudge') { rep.notes.push(tr('{name} shakes your hand. It is settled.', { name: x.name })); this.note('Settled things with {name}.', { name: x.name }); }
       }
     });
   }
@@ -529,15 +535,15 @@ export class Career {
     if (!t) return;
     const before = this.fame()?.name;
     for (const k of ['clean', 'dirty', 'drift', 'fast'] as const) s.style[k] *= B.NAME_FADE;
-    const give = (n: number, why: string) => { s.rep = Math.max(0, s.rep + n); rep.lines.push([why, `${signed(n)} reputation`]); };
-    if (t.bumps + t.smashes + t.scares === 0 && t.scrapes < 1) { s.style.clean++; give(bonus, 'Clean run'); }
-    if (t.bumps >= 3) { s.style.dirty++; give(-bonus, 'Dirty driving'); }
-    if (drift / (length / 1000) > B.SIDEWAYS) { s.style.drift++; give(bonus, 'Sideways show'); }
+    const give = (n: number, why: string) => { s.rep = Math.max(0, s.rep + n); rep.lines.push([why, tr('{n} reputation', { n: signed(n) })]); };
+    if (t.bumps + t.smashes + t.scares === 0 && t.scrapes < 1) { s.style.clean++; give(bonus, tr('Clean run')); }
+    if (t.bumps >= 3) { s.style.dirty++; give(-bonus, tr('Dirty driving')); }
+    if (drift / (length / 1000) > B.SIDEWAYS) { s.style.drift++; give(bonus, tr('Sideways show')); }
     const c = this.car!, par = estimateTime(this.line(o), this.surface(o), TYRES[c.fitted], specOf(c), { name: '', skill: 0.8, aggression: 0.3 });
-    if (out.times[0]! < par) { s.style.fast++; give(bonus, `Quick for that car, ${speedText(this.country, length / out.times[0]!)} average`); }
-    if (topSpeed > 40) give(1, `Hit ${speedText(this.country, topSpeed)}`);
+    if (out.times[0]! < par) { s.style.fast++; give(bonus, tr('Quick for that car, {speed} average', { speed: speedText(this.country, length / out.times[0]!) })); }
+    if (topSpeed > 40) give(1, tr('Hit {speed}', { speed: speedText(this.country, topSpeed) }));
     const now = this.fame()?.name;
-    if (now && now !== before) { rep.notes.push(`People have started calling you ${{ Gentleman: 'a Gentleman', Menace: 'a Menace', Drifter: 'a Drifter', Rocket: 'a Rocket' }[now]}.`); this.note(`Known as ${now} around ${s.region.name}.`); }
+    if (now && now !== before) { rep.notes.push({ Gentleman: tr('People have started calling you a Gentleman.'), Menace: tr('People have started calling you a Menace.'), Drifter: tr('People have started calling you a Drifter.'), Rocket: tr('People have started calling you a Rocket.') }[now]); this.note('Known as {what} around {place}.', { what: `@${now}`, place: s.region.name }); }
   }
 
   /** Trouble with everyone else on the road. */
@@ -545,9 +551,9 @@ export class Career {
     const { s } = this, t = out.player!.tally;
     if (!t) return;
     const bill = (n: number, each: number, what: string) => { if (n) { const c = Math.min(s.money, n * each); s.money -= c; rep.lines.push([what, cash(-c)]); } };
-    bill(t.tickets, B.FINE(this.r), t.tickets > 1 ? 'Speeding fines' : 'Speeding fine');
-    bill(t.smashes, B.BUMPER(this.r), 'Damage you caused');
-    if (t.scares) { const n = t.scares * 3; s.rep = Math.max(0, s.rep - n); rep.lines.push(['Too close to people or animals', `-${n} reputation`]); }
+    bill(t.tickets, B.FINE(this.r), t.tickets > 1 ? tr('Speeding fines') : tr('Speeding fine'));
+    bill(t.smashes, B.BUMPER(this.r), tr('Damage you caused'));
+    if (t.scares) { const n = t.scares * 3; s.rep = Math.max(0, s.rep - n); rep.lines.push([tr('Too close to people or animals'), tr('{n} reputation', { n: -n })]); }
   }
 
   /** Drift points: the crowd tips, and enough of them earn a rewind. */
@@ -556,42 +562,42 @@ export class Career {
     if (d < 100) return;
     const tips = s.pending!.kind === 'race' ? Math.round((d * B.DRIFT_TIP(this.r) * (1 + B.DRIFTER.tips * this.known('Drifter'))) / 5) * 5 : 0;
     s.money += tips;
-    rep.lines.push(['Drift points', d.toLocaleString('en')]);
-    if (tips) rep.lines.push(['Tips from the crowd', cash(tips)]);
+    rep.lines.push([tr('Drift points'), num(d)]);
+    if (tips) rep.lines.push([tr('Tips from the crowd'), cash(tips)]);
     s.drift += d;
     while (s.drift >= B.DRIFT_PER_REWIND) {
       s.drift -= B.DRIFT_PER_REWIND;
-      if (s.rewinds < B.MAX_REWINDS) { s.rewinds++; rep.notes.push('That drifting earned you a rewind.'); }
+      if (s.rewinds < B.MAX_REWINDS) { s.rewinds++; rep.notes.push(tr('That drifting earned you a rewind.')); }
     }
   }
 
   private settleSpotter(v: Venue, out: Outcome, rep: Report) {
     const { s } = this, all = this.sites(v), found = out.found ?? [];
     s.spot = { day: s.day, pass: v.pass, direction: v.direction, found };
-    rep.title = out.player!.wrecked ? 'The spotter run went badly' : out.late ? 'You ran out of evening' : 'Road checked';
+    rep.title = out.player!.wrecked ? tr('The spotter run went badly') : out.late ? tr('You ran out of evening') : tr('Road checked');
     rep.tone = out.player!.wrecked ? 'bad' : found.length ? 'good' : 'flat';
     const names = all.filter((x) => found.includes(x.id)).sort((a, b) => a.at - b.at);
-    for (const x of names) rep.lines.push([siteName(x.kind, this.country), x.kind === 'traffic' || x.kind === 'oncoming' ? 'about tonight' : `${Math.round(x.at * 100)}% of the way`]);
-    if (!names.length) rep.notes.push('You saw nothing worth marking.');
-    rep.notes.push(out.late ? 'You never saw the last stretch.' : 'Marked for tonight. If you went quickly, there may be more you missed.');
+    for (const x of names) rep.lines.push([tr(siteName(x.kind, this.country)), x.kind === 'traffic' || x.kind === 'oncoming' ? tr('about tonight') : tr('{n}% of the way', { n: Math.round(x.at * 100) })]);
+    if (!names.length) rep.notes.push(tr('You saw nothing worth marking.'));
+    rep.notes.push(out.late ? tr('You never saw the last stretch.') : tr('Marked for tonight. If you went quickly, there may be more you missed.'));
   }
 
   private settleSafety(o: SafetyRun, out: Outcome, rep: Report) {
     const { s } = this, t = out.player!.tally, p = out.paper ?? { points: 0, most: 1 };
     const lost = t ? t.smashes * 30 + t.scares * 20 + t.tickets * 15 : 0, points = Math.max(0, p.points - lost), share = out.finished[0] ? points / p.most : 0;
     const k = B.MEDALS.findIndex((m) => share >= m.share), medal = B.MEDALS[k];
-    rep.title = medal ? `${medal.name} for road safety` : out.finished[0] ? 'No medal' : 'Did not finish';
+    rep.title = medal ? { Gold: tr('Gold for road safety'), Silver: tr('Silver for road safety'), Bronze: tr('Bronze for road safety') }[medal.name] : out.finished[0] ? tr('No medal') : tr('Did not finish');
     rep.tone = k === 0 ? 'good' : medal ? 'flat' : 'bad';
-    rep.lines.push(['Points', `${points} of ${p.most}`]);
-    if (lost) rep.lines.push(['Lost for incidents', `-${lost}`]);
+    rep.lines.push([tr('Points'), tr('{n} of {all}', { n: points, all: p.most })]);
+    if (lost) rep.lines.push([tr('Lost for incidents'), `-${lost}`]);
     if (!medal) return;
     s.money += o.pay[k]; s.rep += o.rep[k];
-    rep.lines.push(['Prize', cash(o.pay[k])], ['Reputation', signed(o.rep[k])]);
-    if (k === 0) { s.style.clean++; if (s.rewinds < B.MAX_REWINDS) { s.rewinds++; rep.notes.push('A calm head like that is worth a rewind.'); } this.note('Gold at a safety touge. Your mother would be proud.'); }
+    rep.lines.push([tr('Prize'), cash(o.pay[k])], [tr('Reputation'), signed(o.rep[k])]);
+    if (k === 0) { s.style.clean++; if (s.rewinds < B.MAX_REWINDS) { s.rewinds++; rep.notes.push(tr('A calm head like that is worth a rewind.')); } this.note('Gold at a safety touge. Your mother would be proud.'); }
   }
 
   private settlePractice(v: Venue, out: Outcome, rep: Report) {
-    rep.title = out.finished[0] ? 'Practice done' : out.player!.wrecked ? 'Practice went badly' : 'Practice cut short';
+    rep.title = out.finished[0] ? tr('Practice done') : out.player!.wrecked ? tr('Practice went badly') : tr('Practice cut short');
     rep.tone = out.player!.wrecked ? 'bad' : 'flat';
     this.record(v, out, rep);
   }
@@ -600,8 +606,8 @@ export class Career {
     const t = out.times[0];
     if (t === null) return;
     const key = recordKey(this.s.region.passes[v.pass].seed, v.direction), old = this.s.records[key];
-    rep.lines.push(['Time', clock(t)]);
-    if (old === undefined || t < old) { this.s.records[key] = t; if (old !== undefined) rep.notes.push(`New best on this pass, by ${(old - t).toFixed(1)} s.`); }
+    rep.lines.push([tr('Time'), clock(t)]);
+    if (old === undefined || t < old) { this.s.records[key] = t; if (old !== undefined) rep.notes.push(tr('New best on this pass, by {n} s.', { n: num(old - t, 1) })); }
   }
 
   private settleCar(out: Outcome, rep: Report) {
@@ -610,7 +616,7 @@ export class Career {
     const hurt = injuryFrom(p.hit, spec.cage);
     if (hurt) {
       s.injury = combine(s.injury, hurt);
-      rep.lines.push(['Injury', `${hurt.name}, ${days(s.injury!.days)}`]);
+      rep.lines.push([tr('Injury'), `${tr(hurt.name)}${tr(', ')}${days(s.injury!.days)}`]);
     }
     if (p.writtenOff) {
       const scrap = Math.round((spec.price * 0.04) / 10) * 10;
@@ -618,31 +624,31 @@ export class Career {
       s.cars = s.cars.filter((x) => x !== c);
       s.active = s.cars[0]?.uid ?? 0;
       s.stats.wrecks++;
-      rep.lines.push(['Car', 'Written off'], ['Scrap', cash(scrap)]);
-      this.note(`Wrote off the ${spec.name}.`);
+      rep.lines.push([tr('Car'), tr('Written off')], [tr('Scrap'), cash(scrap)]);
+      this.note('Wrote off the {car}.', { car: spec.name });
       return;
     }
     c.damage = { ...p.damage };
     c.lamps = [...p.lamps];
     c.tyres[c.fitted] = p.wear;
-    if (damageOf(c) > before + 0.01) rep.lines.push(['Repair estimate', cash(-repairCost(c))]);
-    if (p.wrecked) rep.notes.push(damageOf(c) > 0.4 ? 'It took a winch to get the car back up, but it can be saved.' : 'They towed the car back up. It looks worse than it is.');
-    if (p.wear > 0.7) rep.notes.push('Those tyres are nearly done.');
+    if (damageOf(c) > before + 0.01) rep.lines.push([tr('Repair estimate'), cash(-repairCost(c))]);
+    if (p.wrecked) rep.notes.push(damageOf(c) > 0.4 ? tr('It took a winch to get the car back up, but it can be saved.') : tr('They towed the car back up. It looks worse than it is.'));
+    if (p.wear > 0.7) rep.notes.push(tr('Those tyres are nearly done.'));
   }
 
   private settleWatch(a: Extract<Activity, { kind: 'watch' }>, out: Outcome, rep: Report) {
     const { s } = this, winner = out.finished[out.order[0]] ? out.order[0] : -1;
-    rep.title = winner < 0 ? 'Nobody finished' : `${this.racer(a.match.racers[winner]).name} wins`;
+    rep.title = winner < 0 ? tr('Nobody finished') : tr('{name} wins', { name: this.racer(a.match.racers[winner]).name });
     this.saw(a.match.racers, out, 0);
     if (a.bet) {
       const won = a.bet.on === winner, pays = won ? Math.round(a.bet.amount * a.match.odds[a.bet.on]) : winner < 0 ? a.bet.amount : 0;
       s.money += pays;
       s.stats.bets += pays - a.bet.amount;
       rep.tone = won ? 'good' : winner < 0 ? 'flat' : 'bad';
-      rep.lines.push(['Bet', cash(-a.bet.amount)], [winner < 0 ? 'Bet returned' : 'Payout', pays ? cash(pays) : '$0']);
-      if (won && pays > B.STAKE(this.r) * 2) this.note(`Took the bookmaker for $${pays}.`);
+      rep.lines.push([tr('Bet'), cash(-a.bet.amount)], [winner < 0 ? tr('Bet returned') : tr('Payout'), pays ? cash(pays) : '$0']);
+      if (won && pays > B.STAKE(this.r) * 2) this.note('Took the bookmaker for {money}.', { money: `$${pays}` });
     }
-    rep.notes.push('You know these drivers a little better now.');
+    rep.notes.push(tr('You know these drivers a little better now.'));
   }
 
   /** You learn about people by watching them, and they get on with their own lives. */
@@ -674,7 +680,7 @@ export class Career {
       const { done, label } = c.job;
       if (done.kind === 'repair') { c.damage = { front: 0, rear: 0, left: 0, right: 0 }; c.lamps = [1, 1]; } else c.upgrades[done.id] = done.level;
       c.job = null;
-      this.note(`${label} finished on the ${specOf(c).name}.`);
+      this.note('{work} finished on the {car}.', { work: `@${label}`, car: specOf(c).name });
     }
     if (s.day >= s.lotUntil) this.restock();
     if (!free) this.checkOver();
@@ -688,46 +694,46 @@ export class Career {
     const { s } = this;
     if (s.over || s.cars.length) return;
     if (Math.min(...s.lot.map((l) => l.price)) > s.money) {
-      s.over = { won: false, text: `No car, and $${s.money} won’t buy one. You take the bus home.` };
+      s.over = { won: false, text: 'No car, and {money} won’t buy one. You take the bus home.', vars: { money: `$${s.money}` } };
     }
   }
 
   // --- Money -------------------------------------------------------------------------
 
   private pay(cost: number) {
-    if (cost > this.s.money) throw new Error('Not enough money');
+    if (cost > this.s.money) throw new Error(tr('Not enough money'));
     this.s.money -= cost;
   }
   repair(c: OwnedCar) {
-    if (c.job || !needsRepair(c)) throw new Error('Nothing to repair');
+    if (c.job || !needsRepair(c)) throw new Error(tr('Nothing to repair'));
     this.pay(repairCost(c));
     c.job = { label: 'Repairs', days: repairDays(c), done: { kind: 'repair' } };
   }
   upgrade(c: OwnedCar, id: UpgradeId) {
     const u = upgradeById(id), level = (c.upgrades[id] ?? 0) + 1;
-    if (c.job) throw new Error('Already in the workshop');
-    if (level > u.levels.length || (u.allowed && !u.allowed(specOf(c)))) throw new Error('Not available');
+    if (c.job) throw new Error(tr('Already in the workshop'));
+    if (level > u.levels.length || (u.allowed && !u.allowed(specOf(c)))) throw new Error(tr('Not available'));
     this.pay(upgradeCost(c.carId, u, level));
     c.job = { label: `${u.name} work`, days: u.days[level - 1], done: { kind: 'upgrade', id, level } };
   }
   buyTyres(c: OwnedCar, t: TyreId) { this.pay(tyreCost(c.carId, t)); c.tyres[t] = 0; c.fitted = t; }
-  fit(c: OwnedCar, t: TyreId) { if (c.tyres[t] === undefined) throw new Error('You don’t own those'); c.fitted = t; }
+  fit(c: OwnedCar, t: TyreId) { if (c.tyres[t] === undefined) throw new Error(tr('You don’t own those')); c.fitted = t; }
   buySlot() { this.pay(B.SLOT_COST[this.s.slots - 1]); this.s.slots++; }
   private park(car: OwnedCar, price: number) {
-    if (this.s.cars.length >= this.s.slots) throw new Error('No space in the garage');
+    if (this.s.cars.length >= this.s.slots) throw new Error(tr('No space in the garage'));
     this.pay(price);
     this.s.cars.push(car);
     if (this.s.cars.length === 1) this.s.active = car.uid;
   }
-  buyUsed(i: number) { const l = this.s.lot[i]; this.park(l.car, l.price); this.s.lot.splice(i, 1); this.note(`Bought a used ${specOf(l.car).name}.`); }
+  buyUsed(i: number) { const l = this.s.lot[i]; this.park(l.car, l.price); this.s.lot.splice(i, 1); this.note('Bought a used {car}.', { car: specOf(l.car).name }); }
   buyNew(carId: string) {
     const spec = dealerStock(this.r).find((c) => c.id === carId);
-    if (!spec) throw new Error('Not sold here');
+    if (!spec) throw new Error(tr('Not sold here'));
     this.park(newCar(this.s.nextUid++, carId), spec.price);
-    this.note(`Drove a ${spec.name} off the forecourt.`);
+    this.note('Drove a {car} off the forecourt.', { car: spec.name });
   }
   sell(c: OwnedCar) {
-    if (c.job) throw new Error('It is in pieces');
+    if (c.job) throw new Error(tr('It is in pieces'));
     this.s.money += valueOf(c);
     this.s.cars = this.s.cars.filter((x) => x !== c);
     if (this.s.active === c.uid) this.s.active = this.s.cars[0]?.uid ?? 0;
@@ -746,13 +752,13 @@ export class Career {
       // They have been practising, and they have bought something quicker.
       const like = s.region.racers[s.region.racers.length - 3];
       s.region.racers[0] = { ...enemy, id: `${this.r}-foe${s.day}`, carId: like.carId, upgrades: like.upgrades, skill: Math.max(enemy.skill, like.skill), outUntil: 0, followed: true, grudge: g, cooled: s.day };
-      this.note(`${enemy.name} has followed you here.`);
+      this.note('{name} has followed you here.', { name: enemy.name });
     }
     s.proBeaten = false; s.proAgain = 0;
     const backing = B.SPONSOR(this.r);
     s.money += backing;
-    this.note(`${s.region.pro.name} is the one to beat here. A sponsor put up $${backing.toLocaleString('en')}.`);
-    this.note(`Moved to ${s.region.name}, in time for ${quarterOn(s.day, s.region.country).name}.`);
+    this.note('{name} is the one to beat here. A sponsor put up {money}.', { name: s.region.pro.name, money: `$${num(backing)}` });
+    this.note('Moved to {place}, in time for {season}.', { place: s.region.name, season: `@${quarterOn(s.day, s.region.country).name}` });
     this.restock();
   }
 
@@ -773,8 +779,8 @@ export class Career {
 
 export const venueOf = (a: Activity): Venue => (a.kind === 'race' ? a.offer : a.kind === 'watch' ? a.match : a.kind === 'safety' ? a.run : a.venue);
 export const recordKey = (seed: string, direction: string) => `${seed}:${direction}`;
-export const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
-export const cash = (n: number) => `${n < 0 ? '-' : '+'}$${Math.abs(n).toLocaleString('en')}`;
+export const days = (n: number) => tr(n === 1 ? '{n} day' : '{n} days', { n });
+export const cash = (n: number) => `${n < 0 ? '-' : '+'}$${num(Math.abs(n))}`;
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 const clock = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
-export const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+export const ordinal = (n: number) => tr(n === 1 ? '{n}st' : n === 2 ? '{n}nd' : n === 3 ? '{n}rd' : '{n}th', { n });

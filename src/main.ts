@@ -23,17 +23,18 @@ import { atMost } from './render/guideLine';
 import type { LineMode } from './sim/guide';
 import { Recording, Rewinder } from './sim/replay';
 import { label } from './keys';
+import { language, LANGUAGES, num, preferred, setLanguage, t, type Lang } from './text';
 import { openKeys } from './ui/keyPanel';
 import { Race, regularityTarget, SIM_DT, simulate, type RaceConfig } from './sim/race';
 import { ending, Hub, newCareer, reportCard } from './ui/career/hub';
 import { h } from './ui/dom';
 import { Hud } from './ui/hud';
 import { DEFAULT_SETUP, drivingOptions, Menu, type Setup } from './ui/menu';
-import { averages, results, scoreText } from './ui/results';
+import { averages, results, scoreText, whose } from './ui/results';
 
 type State = 'menu' | 'racing' | 'paused' | 'results';
 const REWIND_HOLD = 3;
-const STORE = 'touge-quest:setup', CAREER = 'touge-quest:career', CAMERA = 'touge-quest:camera';
+const STORE = 'touge-quest:setup', CAREER = 'touge-quest:career', CAMERA = 'touge-quest:camera', LANGUAGE = 'touge-quest:language';
 
 function read<T>(key: string): T | null {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; }
@@ -82,7 +83,7 @@ class Game {
 
   constructor() {
     this.setup = { ...DEFAULT_SETUP, ...read<Partial<Setup>>(STORE) };
-    this.menu = new Menu(this.setup, () => this.changed(), () => this.start(), () => this.title());
+    this.menu = this.quickMenu();
     const cam = read<{ mode?: CameraMode; zoom?: number; tilt?: number }>(CAMERA);
     if (cam) { if (cam.mode && CAMERA_MODES.includes(cam.mode)) this.view.mode = cam.mode; this.view.tune.zoom = clamp(Number(cam.zoom) || 1, 0.5, 1.7); this.view.tune.tilt = clamp(Number(cam.tilt) || 0, -0.5, 0.6); }
     this.watchMouse();
@@ -113,7 +114,7 @@ class Game {
   private useCamera(mode: CameraMode) {
     if (mode === 'free') this.view.startFlying(); else this.view.mode = mode;
     this.replaying?.bar.camera(mode);
-    this.hud?.say(`${CAMERA_NAME[mode]} camera`);
+    this.hud?.say(t(CAMERA_NAME[mode]));
     this.keepCamera();
   }
   /** Zoom and tilt keys. */
@@ -193,12 +194,26 @@ class Game {
     this.career = null;
     const save = read<CareerState>(CAREER), going = save?.version === 1 && !save.over ? save : null;
     this.show(h('main', { class: 'menu title' }, h('h1', {}, h('span', { class: 'kanji', lang: 'ja' }, '峠'), 'Touge Quest'),
-      going && h('button', { class: 'go', type: 'button', 'data-key': 'continue', onclick: () => this.openCareer(new Career(going)) }, 'Continue career', h('small', {}, `${going.region.name}, day ${going.day}, $${going.money.toLocaleString('en')}`)),
-      h('button', { class: going ? '' : 'go', type: 'button', 'data-key': 'new', onclick: () => this.setUpCareer() }, 'New career', going ? h('small', {}, 'Replaces the one above') : ''),
-      h('button', { type: 'button', 'data-key': 'quick', onclick: () => this.garage() }, 'Quick race', h('small', {}, 'Any car, any road, any weather')),
-      h('button', { type: 'button', 'data-key': 'keys', onclick: () => openKeys(() => {}) }, 'Controls')));
+      going && h('button', { class: 'go', type: 'button', 'data-key': 'continue', onclick: () => this.openCareer(new Career(going)) }, t('Continue career'), h('small', {}, t('{place}, day {n}, {money}', { place: going.region.name, n: going.day, money: `$${num(going.money)}` }))),
+      h('button', { class: going ? '' : 'go', type: 'button', 'data-key': 'new', onclick: () => this.setUpCareer() }, t('New career'), going ? h('small', {}, t('Replaces the one above')) : ''),
+      h('button', { type: 'button', 'data-key': 'quick', onclick: () => this.garage() }, t('Quick race'), h('small', {}, t('Any car, any road, any weather'))),
+      h('button', { type: 'button', 'data-key': 'keys', onclick: () => openKeys(() => {}) }, t('Controls')), this.languages()));
     this.setScene('quick', this.quickConfig());
   }
+
+  /** Pick a language. The title screen is redrawn in it at once. */
+  private languages() {
+    const pick = h('select', { 'aria-label': t('Language'), onchange: async () => {
+      try { await setLanguage(pick.value as Lang); } catch { pick.value = language(); return; }
+      write(LANGUAGE, language());
+      document.documentElement.lang = language();
+      this.menu = this.quickMenu();
+      this.title();
+      this.ui.querySelector<HTMLElement>('.languages select')?.focus();
+    } }, ...(Object.keys(LANGUAGES) as Lang[]).map((l) => h('option', { value: l, lang: l, selected: l === language() }, LANGUAGES[l])));
+    return h('label', { class: 'languages' }, h('span', { 'aria-hidden': 'true' }, '文A'), pick);
+  }
+  private quickMenu() { return new Menu(this.setup, () => this.changed(), () => this.start(), () => this.title()); }
 
   /** The quick race menu. */
   garage() {
@@ -307,7 +322,7 @@ class Game {
     this.rewindsLeft = 3;
     this.run(this.quickConfig(), {
       done: () => this.ui.replaceChildren(results(this.race, this.race.entries[0].ai ? null : this.race.entries[0], () => this.start(), () => this.garage(), () => this.watchReplay())),
-      again: () => this.start(), quit: () => this.garage(), quitLabel: 'Back to garage',
+      again: () => this.start(), quit: () => this.garage(), quitLabel: t('Back to garage'),
     });
   }
 
@@ -374,7 +389,7 @@ class Game {
     this.view.mode = 'trackside';
     this.view.line = 'off';
     this.rewinder = null;
-    this.after = { done, again: null, quit: done, quitLabel: 'Stop watching' };
+    this.after = { done, again: null, quit: done, quitLabel: t('Stop watching') };
     this.hud = new Hud(race);
     this.hud.replay = true;
     this.ui.replaceChildren(this.hud.el, bar.el);
@@ -397,21 +412,21 @@ class Game {
     this.lineCap = a.kind === 'watch' ? 'off' : cap;
     this.rewindsLeft = c.s.rewinds;
     const finish = (race: Race) => {
-      const extra = race.mode === 'regularity' ? averages(race) : race.entries.length < 2 ? null : h('ol', { class: 'finishers' }, ...race.standings().map((e, i) => h('li', { class: !e.ai ? 'me' : '' }, h('span', {}, e.finishTime !== null ? `${i + 1}` : '-'), h('span', {}, `${e.name}, ${e.car.spec.name}`), h('span', {}, scoreText(race, e)))));
+      const extra = race.mode === 'regularity' ? averages(race) : race.entries.length < 2 ? null : h('ol', { class: 'finishers' }, ...race.standings().map((e, i) => h('li', { class: !e.ai ? 'me' : '' }, h('span', {}, e.finishTime !== null ? `${i + 1}` : '-'), h('span', {}, `${whose(e)}, ${e.car.spec.name}`), h('span', {}, scoreText(race, e)))));
       const rep = c.finish(outcomeOf(race, a.kind !== 'watch'));
       write(CAREER, c.s);
       this.hintLine(rep);
-      const card = reportCard(rep, extra, () => this.hub(), instant ? null : () => this.watchReplay(), a.kind === 'spotter' ? 'Back to the car park' : 'Next day');
+      const card = reportCard(rep, extra, () => this.hub(), instant ? null : () => this.watchReplay(), a.kind === 'spotter' ? t('Back to the car park') : t('Next day'));
       this.ui.replaceChildren(card);
       card.focus();
     };
     if (instant) {
-      this.ui.replaceChildren(h('div', { class: 'overlay' }, h('h2', {}, 'They’re off'), h('p', {}, 'Word will come down the mountain in a moment.')));
+      this.ui.replaceChildren(h('div', { class: 'overlay' }, h('h2', {}, t('They’re off')), h('p', {}, t('Word will come down the mountain in a moment.'))));
       setTimeout(() => finish(simulate(config, 400)), 60);
       return;
     }
     this.run(config, {
-      done: () => finish(this.race), again: null, quitLabel: a.kind === 'watch' ? 'Skip to the result' : a.kind === 'practice' ? 'Stop practising' : a.kind === 'spotter' ? 'Turn back' : 'Give up and drive home',
+      done: () => finish(this.race), again: null, quitLabel: a.kind === 'watch' ? t('Skip to the result') : a.kind === 'practice' ? t('Stop practising') : a.kind === 'spotter' ? t('Turn back') : t('Give up and drive home'),
       quit: () => {
         // Leaving a race you are only watching doesn't stop it; practice just ends where you are.
         if (a.kind === 'watch') { this.settle(); this.state = 'results'; finish(this.race); return; }
@@ -424,17 +439,17 @@ class Game {
   }
 
   private hintLine(rep: Report) {
-    if (this.setup.racingLine === 'off' && rep.notes.some((n) => n.includes('unlocked'))) rep.notes.push(`Press ${label('line')} on the road to show it.`);
+    if (this.setup.racingLine === 'off' && rep.learnt) rep.notes.push(t('Press {key} on the road to show it.', { key: label('line') }));
   }
 
   pause() {
     this.state = 'paused';
     this.audio.update(null, false);
     const { again, quit, quitLabel } = this.after!;
-    this.ui.append(h('div', { class: 'overlay pause' }, h('h2', {}, 'Paused'), h('div', { class: 'actions' },
-      h('button', { class: 'go', type: 'button', onclick: () => this.resume() }, 'Resume'),
-      again && h('button', { type: 'button', onclick: again }, 'Restart'),
-      !this.replaying && h('button', { type: 'button', onclick: () => this.takePhoto() }, 'Take a picture'),
+    this.ui.append(h('div', { class: 'overlay pause' }, h('h2', {}, t('Paused')), h('div', { class: 'actions' },
+      h('button', { class: 'go', type: 'button', onclick: () => this.resume() }, t('Resume')),
+      again && h('button', { type: 'button', onclick: again }, t('Restart')),
+      !this.replaying && h('button', { type: 'button', onclick: () => this.takePhoto() }, t('Take a picture')),
       h('button', { type: 'button', onclick: quit }, quitLabel))));
     this.ui.querySelector<HTMLElement>('.overlay .go')?.focus();
   }
@@ -518,12 +533,12 @@ class Game {
       big = { text: String(n) };
     } else if (race.time < 0.9) {
       if (this.countShown > 0) { this.countShown = 0; this.audio.beep(true); }
-      big = { text: 'Go', tone: 'go' };
-    } else if (e.car.tumble) big = e.car.tumble.rolls >= 1 ? { text: `${Math.floor(e.car.tumble.rolls)}× roll`, tone: 'bad' } : e.car.tumble.atRest ? { text: 'Off the road', tone: 'bad' } : null;
-    else if (e.out) big = { text: e.dq ? 'Disqualified' : 'Wrecked', tone: 'bad' };
-    else if (e.finishTime !== null) big = { text: 'Finish', tone: 'go' };
+      big = { text: t('Go'), tone: 'go' };
+    } else if (e.car.tumble) big = e.car.tumble.rolls >= 1 ? { text: t('{n}× roll', { n: Math.floor(e.car.tumble.rolls) }), tone: 'bad' } : e.car.tumble.atRest ? { text: t('Off the road'), tone: 'bad' } : null;
+    else if (e.out) big = { text: e.dq ? t('Disqualified') : t('Wrecked'), tone: 'bad' };
+    else if (e.finishTime !== null) big = { text: t('Finish'), tone: 'go' };
     const saveable = !me.ai && me.out && !this.replaying && !race.late && this.rewindsLeft > 0 && this.rewinder;
-    if (saveable) big = { text: `${label('rewind')} to rewind`, tone: 'bad' };
+    if (saveable) big = { text: t('{key} to rewind', { key: label('rewind') }), tone: 'bad' };
     this.hud?.update(this.focus, big);
 
     // Once the player's night is over there is no need to wait for everyone else.
@@ -566,5 +581,11 @@ class Game {
   }
 }
 
+{
+  // What was picked before, or else whatever the browser is set to. Never let a failed download stop the game.
+  const saved = read<Lang>(LANGUAGE);
+  await setLanguage(saved && saved in LANGUAGES ? saved : preferred(navigator.languages)).catch(() => {});
+  document.documentElement.lang = language();
+}
 const game = new Game();
 if (import.meta.env.DEV) Object.assign(window, { game });

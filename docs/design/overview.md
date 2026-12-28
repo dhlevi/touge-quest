@@ -34,6 +34,8 @@ src/sim/      The game. Pure TypeScript, no DOM or Three.js, deterministic.
   (a coast road is a Track option: `coast`. It has its own sections in track.ts and is drawn by render/coast.ts)
   fog.ts        where fog lies, how far you can see in it, how much it slows a driver
   cars.ts       car data
+src/text.ts   Translation. Keys are the English text; dictionaries are in src/lang/
+              A dictionary can give plural forms (Russian does), and measure() translates units
 src/career/   The roguelite around the races: days, money, reputation, garage, betting. Plain data and logic.
 src/render/   Draws a Race. Reads the sim, never writes to it.
 src/ui/       Garage, HUD, results, replay player (plain DOM)
@@ -66,6 +68,12 @@ Rules worth keeping:
 
 **Assists.** Front wheels self-align toward the direction of travel, and steering input is an offset from
 that. Drift assist damps the spin at big angles. ABS is always on for now.
+
+**Words.** Wrap anything a player reads in `t('English text')`, with `{gaps}` for values. The sim never translates: it passes
+keys along in notices. `tests/text.test.ts` finds every key in the code and fails if a language is missing one, or has one
+left over. Changing English wording therefore means changing the key in `src/lang/` too. Names of people, passes and cars stay
+as they are. Diary entries, injuries and the like are saved in English
+with their values, and translated when shown, so a save can change language.
 
 **Repeatability.** Replays re-run the race from its config and the player's inputs. Any new state that changes during a race
 must live on `Entry`, `Vehicle`, `AiDriver` or a `Site` (all copied automatically), or be added to `REST` in `replay.ts`.

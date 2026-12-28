@@ -71,7 +71,7 @@ export interface Tally {
   into: Record<number, number>;
 }
 /** Something worth telling the player about. */
-export interface Notice { time: number; text: string; tone: 'good' | 'bad' | 'flat' }
+export interface Notice { time: number; /** English, with {gaps} to fill from `vars`. Translated where it is shown: see text.ts. */ text: string; tone: 'good' | 'bad' | 'flat'; vars?: Record<string, string | number> }
 
 /** Safety touge scoring, one stretch of road at a time. */
 export interface Paper { sector: number; since: number; points: number; most: number; last: number | null }
@@ -190,7 +190,7 @@ export class Race {
           const [by, of] = culprit === this.entries[i] ? [i, j] : [j, i];
           culprit.tally.bumps++;
           culprit.tally.into[of] = (culprit.tally.into[of] ?? 0) + 1;
-          if (by === 0 && !culprit.ai && culprit.tally.into[of] === 2 && this.entries[of].ai) this.say(`${this.entries[of].name} won’t forget that`, 'bad');
+          if (by === 0 && !culprit.ai && culprit.tally.into[of] === 2 && this.entries[of].ai) this.say('{name} won’t forget that', 'bad', { name: this.entries[of].name });
         }
       }
     }
@@ -206,7 +206,7 @@ export class Race {
     if (this.entries.every((e) => e.finishTime !== null || (e.out && (!e.car.tumble || e.car.tumble.atRest)))) this.phase = 'over';
   }
 
-  private say(text: string, tone: Notice['tone']) { this.notices.push({ time: this.time, text, tone }); }
+  private say(text: string, tone: Notice['tone'], vars?: Notice['vars']) { this.notices.push({ time: this.time, text, tone, ...(vars && { vars }) }); }
 
   /** Traffic, debris and people. */
   private live(dt: number) {
@@ -220,12 +220,12 @@ export class Race {
         if (person) {
           // They jump clear, every time. It is your name that takes the damage.
           const key = `${this.entries.indexOf(e)}:${site.id}`;
-          if (b.dive > 0.15 && dist2 < 160 && !this.scared.has(key)) { this.scared.set(key, 1); e.tally.scares++; if (mine) this.say(b.kind === 'animal' ? `${ANIMAL_NAME[this.country.animal]} bolted` : b.kind === 'cyclist' ? 'The cyclist had to jump' : 'The hikers had to jump', 'bad'); }
+          if (b.dive > 0.15 && dist2 < 160 && !this.scared.has(key)) { this.scared.set(key, 1); e.tally.scares++; if (mine) this.say(b.kind === 'animal' ? '{animal} bolted' : b.kind === 'cyclist' ? 'The cyclist had to jump' : 'The hikers had to jump', 'bad', { animal: `@${ANIMAL_NAME[this.country.animal]}` }); }
           continue;
         }
         if (b.kind === 'police' && dist2 < 26 * 26 && v.speed > TRAP_SPEED) {
           const key = `${this.entries.indexOf(e)}:${site.id}`;
-          if (!this.scared.has(key)) { this.scared.set(key, 1); site.alert = true; e.tally.tickets++; if (mine) this.say(`Speed trap: ${speedText(this.country, v.speed)}`, 'bad'); }
+          if (!this.scared.has(key)) { this.scared.set(key, 1); site.alert = true; e.tally.tickets++; if (mine) this.say('Speed trap: {speed}', 'bad', { speed: speedText(this.country, v.speed) }); }
         }
         if (dist2 > 60) continue;
         const o = asSolid(v), hit = contact(o, b);
@@ -320,7 +320,7 @@ export class Race {
     e.checks.push(this.time + e.penalty);
     if (!mine || this.mode !== 'rally' || e.checks.length === this.checkpoints.length) return;
     const k = e.checks.length - 1, there = this.entries.filter((x) => x !== e && x.checks.length > k).map((x) => x.checks[k]), ahead = there.length ? e.checks[k] - Math.min(...there) : 0;
-    this.say(ahead > 0 ? `Split ${k + 1}: ${ahead.toFixed(1)} s down` : `Split ${k + 1}: fastest so far`, ahead > 0 ? 'bad' : 'good');
+    this.say(ahead > 0 ? 'Split {n}: {gap} s down' : 'Split {n}: fastest so far', ahead > 0 ? 'bad' : 'good', { n: k + 1, gap: ahead.toFixed(1) });
   }
 
   /** What an average of exactly the target would show on the clock at a point. */

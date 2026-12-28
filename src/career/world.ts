@@ -1,4 +1,5 @@
 import { CARS, carClass, CLASSES, type CarSpec } from '../sim/cars';
+import { t } from '../text';
 import type { Conditions, FogKind, TimeOfDay, TyreId, Weather } from '../sim/conditions';
 import type { Origin } from '../sim/cars';
 import { countryOf, type CountryId, type Quarter, type RoadKind } from '../sim/country';
@@ -128,12 +129,12 @@ export type Rule =
 
 export function ruleLabel(r: Rule): string {
   switch (r.kind) {
-    case 'open': return 'Open to all';
-    case 'drivetrain': return `${r.is} only`;
-    case 'body': return { hatch: 'Hatchbacks only', coupe: 'Coupes only', sedan: 'Saloons only' }[r.is];
-    case 'class': return r.max === 'D' ? 'Class D only' : `Class ${r.max} and below`;
-    case 'power': return r.is === 'EV' ? 'Electric only' : 'No electrics';
-    case 'before': return `Built before ${r.year}`;
+    case 'open': return t('Open to all');
+    case 'drivetrain': return t('{drive} only', { drive: r.is });
+    case 'body': return { hatch: t('Hatchbacks only'), coupe: t('Coupes only'), sedan: t('Saloons only') }[r.is];
+    case 'class': return r.max === 'D' ? t('Class D only') : t('Class {c} and below', { c: r.max });
+    case 'power': return r.is === 'EV' ? t('Electric only') : t('No electrics');
+    case 'before': return t('Built before {year}', { year: r.year });
   }
 }
 export function allows(r: Rule, spec: CarSpec): boolean {

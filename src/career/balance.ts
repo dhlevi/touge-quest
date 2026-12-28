@@ -46,7 +46,7 @@ export const FINE = by([60, 140, 280, 500, 900]);
 /** Paying for somebody's bumper. */
 export const BUMPER = by([120, 220, 400, 650, 1000]);
 /** Share of the points that earns each medal in a safety touge, and what they pay as a share of a stake. */
-export const MEDALS = [{ name: 'Gold', share: 0.85, pay: 1.1, rep: 1 }, { name: 'Silver', share: 0.65, pay: 0.6, rep: 0.6 }, { name: 'Bronze', share: 0.45, pay: 0.25, rep: 0.3 }];
+export const MEDALS = [{ name: 'Gold', share: 0.85, pay: 1.1, rep: 1 }, { name: 'Silver', share: 0.65, pay: 0.6, rep: 0.6 }, { name: 'Bronze', share: 0.45, pay: 0.25, rep: 0.3 }] as const;
 
 /** A name fades by this much each race, so it reflects how you drive now, not last season. */
 export const NAME_FADE = 0.94;

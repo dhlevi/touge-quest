@@ -15,7 +15,7 @@ export function passIdentity(seed: string, country?: CountryId, coast = false): 
 
 export type RivalId = 'rookie' | 'regular' | 'ace';
 export const RIVALS: Record<RivalId, DriverProfile & { note: string }> = {
-  rookie: { name: 'Shun', skill: 0.2, aggression: 0.85, note: 'New licence, no fear' },
-  regular: { name: 'Reiko', skill: 0.62, aggression: 0.45, note: 'Here every Saturday' },
+  rookie: { name: 'Shun', skill: 0.2, aggression: 0.85, note: 'New licence, no fear.' },
+  regular: { name: 'Reiko', skill: 0.62, aggression: 0.45, note: 'Here every Saturday.' },
   ace: { name: 'Old Man Goto', skill: 0.97, aggression: 0.4, note: 'Delivers rice. Never loses.' },
 };

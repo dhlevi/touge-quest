@@ -3,9 +3,10 @@ import { FADE_START, type Vehicle } from '../sim/vehicle';
 import type { Entry, Race } from '../sim/race';
 import type { FogBank } from '../sim/fog';
 import type { Corner, Track } from '../sim/track';
-import { speedIn, speedUnit } from '../sim/country';
+import { speedIn, speedText, speedUnit } from '../sim/country';
 import { LOOK_TIME, siteName } from '../sim/hazards';
 import { label } from '../keys';
+import { measure, num, t } from '../text';
 import { formatTime, h, svg } from './dom';
 
 const TACH_SWEEP = 240;
@@ -99,8 +100,8 @@ export class Hud {
       h('div', { class: 'big', 'data-id': 'big' }),
       h('div', { class: 'warn', 'data-id': 'warn', role: 'status' }),
       h('div', { class: 'cluster' },
-        svg(`<svg class="car-state" viewBox="0 0 100 164"><path data-id="dl" d="M29 30v66"/><path data-id="dr" d="M71 30v66"/><path data-id="df" d="M32 18q18-9 36 0"/><path data-id="dk" d="M32 108h36"/><circle data-id="l0" cx="36" cy="27" r="4.5"/><circle data-id="l1" cx="64" cy="27" r="4.5"/>${wheel('0', 8, 22)}${wheel('1', 81, 22)}${wheel('2', 8, 78)}${wheel('3', 81, 78)}<text x="50" y="58" data-id="wear"></text><text x="50" y="72" class="tiny">tread</text><text x="4" y="136" class="temp-label">Tyres</text><text x="97" y="136" class="temp" data-id="tyreT"></text><text x="4" y="155" class="temp-label">Brakes</text><text x="97" y="155" class="temp" data-id="brakeT"></text></svg>`),
-        svg(`<svg class="tach" viewBox="0 0 200 175"><path class="tach-bg" d="${arc(84, -120, 120)}"/><path class="tach-red" data-id="red"/><path class="tach-fg" data-id="tach" d="${arc(84, -120, 120)}" pathLength="100"/><text x="100" y="104" class="gear" data-id="gear"></text><text x="100" y="140" class="speed" data-id="speed"></text><text x="100" y="157" class="unit">${speedUnit(race.country)}</text></svg>`)));
+        svg(`<svg class="car-state" viewBox="0 0 100 164"><path data-id="dl" d="M29 30v66"/><path data-id="dr" d="M71 30v66"/><path data-id="df" d="M32 18q18-9 36 0"/><path data-id="dk" d="M32 108h36"/><circle data-id="l0" cx="36" cy="27" r="4.5"/><circle data-id="l1" cx="64" cy="27" r="4.5"/>${wheel('0', 8, 22)}${wheel('1', 81, 22)}${wheel('2', 8, 78)}${wheel('3', 81, 78)}<text x="50" y="58" data-id="wear"></text><text x="50" y="72" class="tiny">${t('tread')}</text><text x="4" y="136" class="temp-label">${t('Tyres')}</text><text x="97" y="136" class="temp" data-id="tyreT"></text><text x="4" y="155" class="temp-label">${t('Brakes')}</text><text x="97" y="155" class="temp" data-id="brakeT"></text></svg>`),
+        svg(`<svg class="tach" viewBox="0 0 200 175"><path class="tach-bg" d="${arc(84, -120, 120)}"/><path class="tach-red" data-id="red"/><path class="tach-fg" data-id="tach" d="${arc(84, -120, 120)}" pathLength="100"/><text x="100" y="104" class="gear" data-id="gear"></text><text x="100" y="140" class="speed" data-id="speed"></text><text x="100" y="157" class="unit">${measure(speedUnit(race.country))}</text></svg>`)));
     this.el.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => this.q.set(e.dataset.id!, e));
     const dots = this.q.get('dots')!;
     race.entries.forEach((_, i) => dots.insertAdjacentHTML('afterbegin', `<circle r="${i ? 4.5 : 5.5}" class="dot${i} ${i ? 'other' : ''}"/>`));
@@ -120,7 +121,7 @@ export class Hud {
     }
     const dist = c ? Math.max(0, c.start - v.proj.s) : 999;
     this.q.get('sign')!.classList.toggle('on', dist < 40 + v.speed * 5);
-    this.text('signDist', dist >= 5 ? `${Math.round(dist / 10) * 10} m` : c?.kind === 'hairpin' ? 'hairpin' : 'now');
+    this.text('signDist', dist >= 5 ? measure(`${Math.round(dist / 10) * 10} m`) : c?.kind === 'hairpin' ? t('hairpin') : t('now'));
 
     race.entries.forEach((o, i) => {
       const [x, y] = this.map.at(o.car.x, o.car.z), d = this.q.get('dots')!.querySelector(`.dot${i}`)!;
@@ -131,7 +132,7 @@ export class Hud {
     const chain = Math.round(e.driftChain);
     this.q.get('drift')!.classList.toggle('on', chain > 40);
     this.text('driftPts', String(chain));
-    this.text('driftDeg', `${Math.round(Math.abs(v.driftAngle) * 57.3)}°${race.watched(v.proj.s) ? ' for the crowd' : ''}`);
+    this.text('driftDeg', `${Math.round(Math.abs(v.driftAngle) * 57.3)}°${race.watched(v.proj.s) ? ` ${t('for the crowd')}` : ''}`);
 
     if (this.redline !== v.spec.redline) {
       this.redline = v.spec.redline;
@@ -170,42 +171,42 @@ export class Hud {
     const at = (x: (typeof known)[number]) => x.kind === 'oncoming' && x.s < s ? Infinity : x.s - s;
     const next = known.filter((x) => at(x) > -8 && at(x) < 60 + e.car.speed * 4 && !(x.bodies.length && x.bodies.every((b) => b.gone))).sort((a, b) => at(a) - at(b))[0];
     this.q.get('hazard')!.classList.toggle('on', !!next && !e.out && e.finishTime === null);
-    if (next) this.text('hazardText', `${siteName(next.kind, race.country)}${at(next) > 12 ? `, ${Math.round(at(next) / 10) * 10} m` : ''}`);
+    if (next) this.text('hazardText', `${t(siteName(next.kind, race.country))}${at(next) > 12 ? t(', ') + measure(`${Math.round(at(next) / 10) * 10} m`) : ''}`);
     const marks = known.map((x) => { const p = race.track.point(x.s), [a, b] = this.map.at(p.x, p.z); return `<path d="M${a.toFixed(1)} ${(b - 5).toFixed(1)}l5 9h-10z"/>`; }).join('');
     if (marks !== this.marks) { this.marks = marks; this.q.get('sites')!.innerHTML = marks; }
 
     const note = race.notices.filter((n) => race.time - n.time < 2.6).at(-1), el = this.q.get('toast')!;
     if (this.flash && performance.now() > this.flash.until) this.flash = null;
-    this.text('toast', this.flash?.text ?? note?.text ?? '');
+    this.text('toast', this.flash?.text ?? (note ? t(note.text, note.vars) : ''));
     el.setAttribute('class', `toast ${this.flash ? '' : note?.tone ?? ''}`);
 
     const out: string[] = [];
-    if (race.mode !== 'race' && race.time < 6 && !this.replay) out.push({ drift: 'Most drift points wins', rally: 'Fastest run wins', regularity: 'Closest to the average wins' }[race.mode]);
+    if (race.mode !== 'race' && race.time < 6 && !this.replay) out.push({ drift: t('Most drift points wins'), rally: t('Fastest run wins'), regularity: t('Closest to the average wins') }[race.mode]);
     if (race.config.limit) {
       const seeing = race.road.sites.some((x) => { const n = race.looked[x.id] ?? 0; return n > 0 && n < LOOK_TIME && x.s > s - 4; });
-      out.push(`${known.length} marked`, `${Math.max(0, Math.ceil(race.config.limit - Math.max(0, race.time)))} s of evening left`, seeing ? 'Something ahead...' : race.clear < 0.35 ? 'Too fast to see much' : '');
+      out.push(t('{n} marked', { n: known.length }), t('{n} s of evening left', { n: Math.max(0, Math.ceil(race.config.limit - Math.max(0, race.time))) }), seeing ? t('Something ahead...') : race.clear < 0.35 ? t('Too fast to see much') : '');
     }
     const p = race.paper;
     if (p) {
       const v = (Math.max(1, s - race.track.startS - p.sector * 100) / Math.max(0.5, race.time - p.since)), want = race.config.target!;
-      out.push(`Hold ${Math.round(speedIn(race.country, want))} ${speedUnit(race.country)} average`, race.time > 1 ? `This stretch ${Math.round(speedIn(race.country, v))}` : '', `${p.points} points${p.last !== null ? ` (last +${p.last})` : ''}`);
+      out.push(t('Hold {speed} average', { speed: `${Math.round(speedIn(race.country, want))} ${speedUnit(race.country)}` }), race.time > 1 ? t('This stretch {speed}', { speed: Math.round(speedIn(race.country, v)) }) : '', p.last !== null ? t('{n} points (last +{last})', { n: p.points, last: p.last }) : t('{n} points', { n: p.points }));
     }
-    if (this.rewinds !== null) out.push(this.rewinds ? `${this.rewinds} rewind${this.rewinds > 1 ? 's' : ''} (${label('rewind')})` : '');
+    if (this.rewinds !== null) out.push(this.rewinds ? t(this.rewinds > 1 ? '{n} rewinds ({key})' : '{n} rewind ({key})', { n: this.rewinds, key: label('rewind') }) : '');
     this.text('task', out.filter(Boolean).join('  ·  '));
   }
   private marks = '';
 
   private warnings(v: Vehicle): string[] {
     const out: string[] = [], { wheels, tyre } = v;
-    if (this.race.fog && this.race.fog.thick(v.y) > 0.5) out.push('Fog');
-    if (v.nitrous > 0) out.push(`Nitrous ${v.nitrous.toFixed(1)} s`);
-    if (v.stalled) out.push('Stalled: hold clutch and throttle');
-    if (v.grind > 0) out.push('Clutch in to shift');
-    if (wheels.some((w) => w.aquaplane > 0.35)) out.push('Hydroplaning');
-    if (wheels.some((w) => w.snow > 0.15) && v.speed > 4) out.push('Deep snow');
+    if (this.race.fog && this.race.fog.thick(v.y) > 0.5) out.push(this.race.country.dust ? t('Dust') : t('Fog'));
+    if (v.nitrous > 0) out.push(t('Nitrous {n} s', { n: num(v.nitrous, 1) }));
+    if (v.stalled) out.push(t('Stalled: hold clutch and throttle'));
+    if (v.grind > 0) out.push(t('Clutch in to shift'));
+    if (wheels.some((w) => w.aquaplane > 0.35)) out.push(t('Hydroplaning'));
+    if (wheels.some((w) => w.snow > 0.15) && v.speed > 4) out.push(t('Deep snow'));
     const brake = Math.max(...wheels.map((w) => w.brakeTemp));
-    if (brake > 560) out.push('Brakes cooked'); else if (brake > FADE_START) out.push('Brakes fading');
-    if (Math.max(...wheels.map((w) => w.temp)) > tyre.optimalTemp + 45) out.push('Tyres overheating');
+    if (brake > 560) out.push(t('Brakes cooked')); else if (brake > FADE_START) out.push(t('Brakes fading'));
+    if (Math.max(...wheels.map((w) => w.temp)) > tyre.optimalTemp + 45) out.push(t('Tyres overheating'));
     return out;
   }
 
@@ -214,13 +215,13 @@ export class Hud {
     const el = this.q.get('gap')!;
     if (race.mode === 'drift') {
       const total = (x: Entry) => Math.round(x.driftScore + x.driftChain), pos = race.standings().indexOf(e), best = race.entries.filter((x) => x !== e && !x.out).sort((a, b) => total(b) - total(a))[0];
-      this.text('gap', `${total(e).toLocaleString('en')} points${best ? `, ${best.name} ${total(best).toLocaleString('en')}` : ''}`);
+      this.text('gap', `${t('{n} points', { n: num(total(e)) })}${best ? `, ${best.name} ${num(total(best))}` : ''}`);
       el.classList.toggle('behind', pos > 0);
       return;
     }
     if (race.mode === 'regularity') {
       const gone = e.car.proj.s - race.track.startS, { country: c } = race;
-      this.text('gap', race.time > 3 ? `Average ${speedIn(c, gone / (race.time + e.penalty)).toFixed(0)}, aim for ${speedIn(c, race.config.target!).toFixed(0)} ${speedUnit(c)}` : `Average ${speedIn(c, race.config.target!).toFixed(0)} ${speedUnit(c)}`);
+      this.text('gap', race.time > 3 ? t('Average {now}, aim for {target}', { now: speedIn(c, gone / (race.time + e.penalty)).toFixed(0), target: speedText(c, race.config.target!) }) : t('Average {target}', { target: speedText(c, race.config.target!) }));
       el.classList.remove('behind');
       return;
     }
@@ -228,21 +229,21 @@ export class Hud {
       // Everyone set off at the same moment in their own world, so the gap on the road is a gap in time.
       const o = race.entries.filter((x) => x !== e && !x.out).sort((a, b) => b.car.proj.s - a.car.proj.s)[0], pos = race.standings().indexOf(e);
       const lead = o && o.finishTime === null ? (e.car.proj.s - o.car.proj.s) / Math.max(8, (e.car.speed + o.car.speed) / 2) : null;
-      this.text('gap', lead === null ? `${Math.round(race.progress(e) * 100)}% done` : `${pos + 1} of ${race.entries.length}, ${Math.abs(lead).toFixed(1)} s ${lead >= 0 ? 'up on' : 'down on'} ${o.name}`);
+      this.text('gap', lead === null ? t('{n}% done', { n: Math.round(race.progress(e) * 100) }) : t(lead >= 0 ? '{pos} of {all}, {gap} s up on {name}' : '{pos} of {all}, {gap} s down on {name}', { pos: pos + 1, all: race.entries.length, gap: num(Math.abs(lead), 1), name: o.name }));
       el.classList.toggle('behind', lead !== null && lead < 0);
       return;
     }
     if (race.entries.length > 2) {
       const order = race.standings(), pos = order.indexOf(e), ahead = order[pos - 1], behind = order[pos + 1], near = ahead ?? behind;
       const dist = Math.abs(near.car.proj.s - e.car.proj.s).toFixed(0), me = e.ai ? `${e.name}: ` : '';
-      this.text('gap', `${me}${pos + 1} of ${order.length}${near.out || near.finishTime !== null ? '' : `, ${near.name} ${dist} m ${ahead ? 'ahead' : 'behind'}`}`);
+      this.text('gap', `${me}${near.out || near.finishTime !== null ? t('{pos} of {all}', { pos: pos + 1, all: order.length }) : t(ahead ? '{pos} of {all}, {name} {gap} m ahead' : '{pos} of {all}, {name} {gap} m behind', { pos: pos + 1, all: order.length, name: near.name, gap: dist })}`);
       el.classList.toggle('behind', pos > 0);
       return;
     }
-    if (race.entries.length < 2) { this.text('gap', `${Math.round(race.progress(e) * 100)}% down the road`); return; }
+    if (race.entries.length < 2) { this.text('gap', t('{n}% down the road', { n: Math.round(race.progress(e) * 100) })); return; }
     const o = race.entries.find((x) => x !== e)!;
     const lead = e.car.proj.s - o.car.proj.s;
-    this.text('gap', o.out ? `${o.name} is out` : o.finishTime !== null ? `${o.name} finished` : `${lead >= 0 ? 'ahead of' : 'behind'} ${o.name} by ${Math.abs(lead).toFixed(0)} m`);
+    this.text('gap', t(o.out ? '{name} is out' : o.finishTime !== null ? '{name} finished' : lead >= 0 ? 'ahead of {name} by {gap} m' : 'behind {name} by {gap} m', { name: o.name, gap: Math.abs(lead).toFixed(0) }));
     el.classList.toggle('behind', !o.out && lead < 0);
   }
 }

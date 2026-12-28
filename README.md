@@ -30,6 +30,7 @@ trust, against people who remember what you did to them last week.
   damage all carry over. Lose your car without the cash for another and it is over.
 - **A reputation you earn.** Clean drivers get invited. Drifters draw crowds. Hit somebody and they will be looking for you.
 - **More than one way to win:** straight races, drift contests, rally stages and regularity rallies.
+- **Ten languages:** English, French, German, Spanish, Italian, Brazilian Portuguese, Russian, Japanese, Korean and Simplified Chinese.
 - **Replays worth watching**, with trackside, circling and free cameras, slow motion, and a button to save the picture.
 
 |  |  |

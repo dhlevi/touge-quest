@@ -1,5 +1,7 @@
 /** Keyboard bindings, shared by the input reader and every bit of UI that names a key. */
 
+import { t } from './text';
+
 export const ACTIONS = {
   throttle: ['Throttle', ['ArrowUp', 'KeyW']], brake: ['Brake and reverse', ['ArrowDown', 'KeyS']], left: ['Steer left', ['ArrowLeft', 'KeyA']], right: ['Steer right', ['ArrowRight', 'KeyD']],
   handbrake: ['Handbrake', ['Space']], shiftUp: ['Shift up', ['KeyE']], shiftDown: ['Shift down', ['KeyQ']], clutch: ['Clutch (hold)', ['ShiftLeft', 'ShiftRight']], nitrous: ['Nitrous', ['KeyF']],
@@ -29,6 +31,6 @@ export function bind(a: Action, code: string) {
 export function resetKeys() { bound = defaults(); save(); }
 
 const NAMES: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', MetaLeft: 'Cmd', MetaRight: 'Right Cmd', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\' };
-export const keyName = (code: string) => NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
+export const keyName = (code: string) => t(NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num '));
 /** First key for an action, for hints. */
-export const label = (a: Action) => (bound[a][0] ? keyName(bound[a][0]) : 'not set');
+export const label = (a: Action) => (bound[a][0] ? keyName(bound[a][0]) : t('not set'));

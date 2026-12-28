@@ -24,12 +24,13 @@ import type { LineMode } from './sim/guide';
 import { Recording, Rewinder } from './sim/replay';
 import { label } from './keys';
 import { language, LANGUAGES, num, preferred, setLanguage, t, type Lang } from './text';
-import { openKeys } from './ui/keyPanel';
+import { canFill, openKeys } from './ui/keyPanel';
 import { Race, regularityTarget, SIM_DT, simulate, type RaceConfig } from './sim/race';
 import { ending, Hub, newCareer, reportCard } from './ui/career/hub';
 import { h } from './ui/dom';
 import { Hud } from './ui/hud';
-import { DEFAULT_SETUP, drivingOptions, Menu, type Setup } from './ui/menu';
+import { DEFAULT_SETUP, drivingOptions, Menu, steeringChoice, type Setup } from './ui/menu';
+import { TouchPad } from './ui/touch';
 import { averages, results, scoreText, whose } from './ui/results';
 
 type State = 'menu' | 'racing' | 'paused' | 'results';
@@ -70,6 +71,10 @@ class Game {
   private replaying: { rec: Recording; step: number; done: () => void; bar: ReplayBar; tape: Rewinder; speed: number; still: boolean; /** Step being wound to. */ goal: number | null } | null = null;
   /** Set while taking a picture of a paused race: puts everything back. */
   private leavePhoto: (() => void) | null = null;
+  /** On-screen controls for this race. Hidden by the stylesheet unless a finger was used last. */
+  private touch: TouchPad | null = null;
+  /** The player is out, and a rewind would put that right. */
+  private saveable = false;
   private pad = neutral();
   private padWas = { hold: false, side: 0 };
   /** The angle to go back to after a replay. */
@@ -130,19 +135,35 @@ class Game {
     write(CAMERA, { mode: this.drivingCamera, ...this.view.tune });
   }
   private watchMouse() {
-    let from: { x: number; y: number } | null = null;
-    const busy = (e: Event) => this.state === 'menu' || (e.target instanceof Element && !!e.target.closest('.overlay, .replay-bar'));
+    const on = new Map<number, { x: number; y: number }>();
+    let moved = 0;
+    const busy = (e: Event) => this.state === 'menu' || (e.target instanceof Element && !!e.target.closest('.overlay, .replay-bar, .touch-pad'));
+    /** Middle of the fingers, and how far apart they are. */
+    const grip = () => { const [a, b = a] = [...on.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) }; };
     addEventListener('wheel', (e) => { if (busy(e)) return; this.view.zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * 0.0012)); this.keepCamera(); }, { passive: true });
     addEventListener('pointerdown', (e) => {
       if (this.view.mode !== 'free') this.ui.classList.remove('bare');
-      if (!busy(e) && this.view.mode === 'free') from = { x: e.clientX, y: e.clientY };
+      if (busy(e) || on.size > 1) return;
+      if (!on.size) moved = 0;
+      on.set(e.pointerId, { x: e.clientX, y: e.clientY });
     });
     addEventListener('pointermove', (e) => {
-      if (!from) return;
-      this.view.turn((e.clientX - from.x) * 0.004, -(e.clientY - from.y) * 0.004);
-      from = { x: e.clientX, y: e.clientY };
+      if (!on.has(e.pointerId)) return;
+      const was = grip();
+      on.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = grip(), dx = now.x - was.x, dy = now.y - was.y, free = this.view.mode === 'free';
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (on.size < 2) { if (free) this.view.turn(dx * 0.004, -dy * 0.004); return; }
+      // Two fingers: carry the camera along, and pinch to zoom.
+      if (free) this.view.move(dy * 0.07, -dx * 0.07, 0);
+      this.view.zoomBy(clamp(was.gap / Math.max(1, now.gap), 0.8, 1.25));
+      this.keepCamera();
     });
-    for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => { from = null; });
+    for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, (e) => {
+      // With no key to press, a tap brings the replay controls back.
+      if (on.delete(e.pointerId) && end === 'pointerup' && e.pointerType === 'touch' && moved < 12) this.ui.classList.remove('bare');
+    });
+    addEventListener('blur', () => on.clear());
   }
   /** Keys and pad while nobody is driving: fly the free camera, or run the replay. */
   private operate(dt: number) {
@@ -188,7 +209,20 @@ class Game {
 
   // --- Screens ---------------------------------------------------------------------
 
-  private show(el: HTMLElement) { this.state = 'menu'; this.hud = null; this.audio.update(null, false); this.ui.replaceChildren(el); }
+  /** Put up controls for thumbs, to suit the car and the settings. */
+  private addTouch() {
+    this.dropTouch();
+    const me = this.race.entries[0], { gearbox } = me.car.assists, ev = me.car.spec.power === 'EV';
+    this.touch = new TouchPad({
+      driving: !me.ai, steering: this.setup.steering, gearbox: gearbox === 'clutch' && ev ? 'manual' : gearbox, nitrous: me.car.nitrous > 0, cars: this.race.entries.length,
+      press: (a) => { if (a === 'shiftUp' || a === 'shiftDown') this.input.tapShift(a, gearbox === 'clutch' && !ev); else this.input.press(a); },
+    });
+    this.input.touch = this.touch;
+    this.hud!.el.after(this.touch.el);
+  }
+  private dropTouch() { this.touch?.el.remove(); this.touch = this.input.touch = null; }
+
+  private show(el: HTMLElement) { this.state = 'menu'; this.hud = null; this.dropTouch(); this.audio.update(null, false); this.ui.replaceChildren(el); }
 
   title() {
     this.career = null;
@@ -197,7 +231,8 @@ class Game {
       going && h('button', { class: 'go', type: 'button', 'data-key': 'continue', onclick: () => this.openCareer(new Career(going)) }, t('Continue career'), h('small', {}, t('{place}, day {n}, {money}', { place: going.region.name, n: going.day, money: `$${num(going.money)}` }))),
       h('button', { class: going ? '' : 'go', type: 'button', 'data-key': 'new', onclick: () => this.setUpCareer() }, t('New career'), going ? h('small', {}, t('Replaces the one above')) : ''),
       h('button', { type: 'button', 'data-key': 'quick', onclick: () => this.garage() }, t('Quick race'), h('small', {}, t('Any car, any road, any weather'))),
-      h('button', { type: 'button', 'data-key': 'keys', onclick: () => openKeys(() => {}) }, t('Controls')), this.languages()));
+      h('button', { type: 'button', 'data-key': 'keys', onclick: () => openKeys(() => {}) }, t('Controls')),
+      canFill() && h('button', { type: 'button', class: 'touch-only', 'data-key': 'fill', onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}) }, t('Full screen')), this.languages()));
     this.setScene('quick', this.quickConfig());
   }
 
@@ -337,6 +372,7 @@ class Game {
     this.hud = new Hud(this.race);
     this.hud.rewinds = this.rewinder ? this.rewindsLeft : null;
     this.ui.replaceChildren(this.hud.el);
+    this.addTouch();
     (document.activeElement as HTMLElement | null)?.blur();
     this.state = 'racing';
   }
@@ -386,6 +422,7 @@ class Game {
     this.replaying = { rec, step: 0, done, bar, tape: new Rewinder(again, 240, Infinity), speed: 1, still: false, goal: null };
     this.load(rec.config, again);
     const { race } = this;
+    this.dropTouch();
     this.view.mode = 'trackside';
     this.view.line = 'off';
     this.rewinder = null;
@@ -445,15 +482,21 @@ class Game {
   pause() {
     this.state = 'paused';
     this.audio.update(null, false);
+    this.touch?.release();
     const { again, quit, quitLabel } = this.after!;
     this.ui.append(h('div', { class: 'overlay pause' }, h('h2', {}, t('Paused')), h('div', { class: 'actions' },
       h('button', { class: 'go', type: 'button', onclick: () => this.resume() }, t('Resume')),
       again && h('button', { type: 'button', onclick: again }, t('Restart')),
       !this.replaying && h('button', { type: 'button', onclick: () => this.takePhoto() }, t('Take a picture')),
-      h('button', { type: 'button', onclick: quit }, quitLabel))));
+      h('button', { type: 'button', onclick: quit }, quitLabel)), this.touch && !this.race.entries[0].ai && this.steeringRow()));
     this.ui.querySelector<HTMLElement>('.overlay .go')?.focus();
   }
-  resume() { this.ui.querySelector('.pause')?.remove(); this.state = 'racing'; this.last = performance.now(); }
+  /** Change how the wheel works without leaving the race. */
+  private steeringRow(): HTMLElement {
+    const el = steeringChoice(this.setup, (p) => { Object.assign(this.setup, p); write(STORE, this.setup); this.addTouch(); el.replaceWith(this.steeringRow()); });
+    return el;
+  }
+  resume() { this.audio.start(); this.ui.querySelector('.pause')?.remove(); this.state = 'racing'; this.last = performance.now(); }
 
   /** Advance the world by `dt` seconds of game time. Split out so tests can drive it without real time passing. */
   tick(dt: number) {
@@ -537,7 +580,7 @@ class Game {
     } else if (e.car.tumble) big = e.car.tumble.rolls >= 1 ? { text: t('{n}× roll', { n: Math.floor(e.car.tumble.rolls) }), tone: 'bad' } : e.car.tumble.atRest ? { text: t('Off the road'), tone: 'bad' } : null;
     else if (e.out) big = { text: e.dq ? t('Disqualified') : t('Wrecked'), tone: 'bad' };
     else if (e.finishTime !== null) big = { text: t('Finish'), tone: 'go' };
-    const saveable = !me.ai && me.out && !this.replaying && !race.late && this.rewindsLeft > 0 && this.rewinder;
+    const saveable = this.saveable = !me.ai && me.out && !this.replaying && !race.late && this.rewindsLeft > 0 && !!this.rewinder;
     if (saveable) big = { text: t('{key} to rewind', { key: label('rewind') }), tone: 'bad' };
     this.hud?.update(this.focus, big);
 
@@ -551,6 +594,7 @@ class Game {
     // Leave time to think about spending a rewind.
     if (this.overFor > (saveable ? 5 : 1.6)) {
       this.state = 'results';
+      this.dropTouch();
       this.settle();
       this.after!.done();
       // Focus the panel, not a button: a held handbrake key would press it.
@@ -572,6 +616,7 @@ class Game {
     this.last = now;
     if ((this.replaying && this.state === 'racing') || this.leavePhoto) this.operate(dt);
     this.tick(dt);
+    this.touch?.update(this.rewinder ? this.rewindsLeft : null, this.state === 'racing' && this.saveable);
     this.view.orbit = this.state === 'menu';
     this.view.held = this.hold > 0;
     this.view.inset = this.state === 'menu' && innerWidth > 900 ? (this.career ? 600 : 520) : 0;

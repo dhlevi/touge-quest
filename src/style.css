@@ -144,7 +144,9 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 .result-card small { font-size: 17px; font-weight: 500; color: var(--dim); margin-left: 9px; }
 .result-card dl { font-size: 19px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.pause { width: max-content; }
 .pause .actions { margin-top: 20px; }
+.pause .choice { margin-top: 16px; }
 .actions button:not(.go) { background: rgb(238 241 234 / .12); padding: 10px 20px; border-radius: 5px; font-size: 20px; font-weight: 600; }
 .actions button:not(.go):hover { background: rgb(238 241 234 / .22); }
 
@@ -339,3 +341,100 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 
 .status dl { flex-shrink: 0; }
 .status dt, .status dd { white-space: nowrap; }
+
+/* Touch. <html> has .touch while a finger is what was last used. */
+html, body { overscroll-behavior: none; }
+body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+canvas { touch-action: none; }
+:root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
+:root:not(.touch) :is(.touch-only, .touch-pad) { display: none !important; }
+.touch :is(.keys-only, .keys, .hub .options .keys) { display: none !important; }
+#ui:has(> .pause) .touch-pad, #ui:has(> .photo) .touch-pad { display: none; }
+
+.touch-pad { position: absolute; inset: 0; pointer-events: none !important; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch-pad svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.pad { position: relative; display: grid; place-items: center; background: rgb(20 23 26 / .5); border: 1.5px solid rgb(238 241 234 / .3); border-radius: 14px; }
+.pad svg { width: 34px; height: 34px; }
+.pad.on { background: rgb(238 241 234 / .42); border-color: var(--text); }
+.small-pads { position: absolute; left: calc(14px + var(--sl)); top: calc(86px + var(--st)); display: flex; gap: 8px; pointer-events: auto; }
+.small-pads .pad { width: 44px; height: 44px; border-radius: 10px; }
+.small-pads svg { width: 25px; height: 25px; }
+.count { position: absolute; right: -5px; top: -7px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--text); color: var(--ink); font-size: 15px; line-height: 20px; text-align: center; pointer-events: none; }
+.count:empty { display: none; }
+.pad-rewind.empty { opacity: .45; }
+.pad-rewind.now { background: var(--sign); opacity: 1; animation: nudge .7s ease-in-out infinite alternate; }
+.pad-rewind.now svg { stroke: var(--ink); }
+@keyframes nudge { to { scale: 1.16; } }
+/* The whole corner steers, wherever the thumb lands. */
+.wheel { position: absolute; left: 0; bottom: 0; width: 44%; height: min(58%, 330px); pointer-events: auto; }
+.rail { position: absolute; left: calc(24px + var(--sl)); bottom: calc(38px + var(--sb)); width: 168px; height: 64px; border-radius: 32px; background: rgb(20 23 26 / .42); border: 1.5px solid rgb(238 241 234 / .3); display: grid; place-items: center; pointer-events: none; }
+.knob { width: 56px; height: 56px; border-radius: 50%; background: rgb(238 241 234 / .5); }
+.rail.on .knob { background: rgb(238 241 234 / .85); }
+.wheel.buttons { width: auto; height: auto; left: calc(18px + var(--sl)); bottom: calc(22px + var(--sb)); display: flex; gap: 10px; }
+.wheel.buttons .pad { width: 86px; height: 98px; }
+.pedals { position: absolute; right: calc(16px + var(--sr)); bottom: calc(18px + var(--sb)); display: grid; grid-template: 'nitrous handbrake' 62px 'brake throttle' 104px / 82px 90px; gap: 10px; pointer-events: auto; }
+.pedals:has(.pad-shiftUp) { grid-template: 'shiftUp nitrous handbrake' 62px 'shiftDown brake throttle' 104px / 58px 76px 86px; }
+.pedals:has(.pad-clutch) { grid-template: 'clutch shiftUp nitrous handbrake' 62px 'clutch shiftDown brake throttle' 104px / 50px 54px 72px 82px; gap: 8px; }
+.pad-handbrake { grid-area: handbrake; } .pad-brake { grid-area: brake; } .pad-throttle { grid-area: throttle; } .pad-nitrous { grid-area: nitrous; }
+.pad-shiftUp { grid-area: shiftUp; } .pad-shiftDown { grid-area: shiftDown; } .pad-clutch { grid-area: clutch; }
+.pedals .pad-throttle svg { width: 46px; height: 46px; }
+.pad-brake { border-color: rgb(255 90 66 / .75); }
+.pad-throttle { border-color: rgb(245 183 0 / .8); }
+
+/* The dials make room for thumbs. */
+.touch .hud-top { left: calc(14px + var(--sl)); top: calc(12px + var(--st)); padding: 6px 12px; }
+.touch .clock { font-size: 32px; }
+.touch .gap { font-size: 17px; margin-top: 1px; }
+.touch .route { right: calc(12px + var(--sr)); top: calc(12px + var(--st)); width: 84px; }
+.touch .cluster { right: calc(104px + var(--sr)); top: calc(12px + var(--st)); bottom: auto; padding: 5px 4px 0 8px; gap: 4px; }
+.touch .tach { width: 104px; }
+.touch .car-state { width: 58px; margin-bottom: 4px; }
+.touch .warn { right: calc(104px + var(--sr)); top: calc(122px + var(--st)); bottom: auto; font-size: 17px; padding: 3px 10px; }
+.touch .sign { width: 82px; font-size: 18px; top: calc(8px + var(--st)); }
+.touch .hazard { top: calc(118px + var(--st)); font-size: 18px; white-space: nowrap; }
+.touch .hazard svg { width: 28px; }
+.touch .toast { bottom: calc(62px + var(--sb)); font-size: 23px; }
+.touch .task { left: 50%; translate: -50% 0; bottom: calc(14px + var(--sb)); font-size: 16px; max-width: calc(100vw - 440px); text-align: center; padding: 4px 11px; }
+.touch .drift { bottom: calc(94px + var(--sb)); }
+.touch .drift b { font-size: 38px; }
+.touch .drift span { font-size: 19px; }
+.touch :is(.big, .big.go) { font-size: 74px; }
+.touch .big.bad { font-size: 46px; top: 38%; }
+.touch .replay-bar { left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); bottom: calc(8px + var(--sb)); padding: 8px 12px; gap: 6px; }
+.touch .replay-row button, .touch .replay-row select { min-height: 38px; }
+/* Upright, the dials go under the map and the controls keep the bottom. */
+@media (orientation: portrait) {
+  .touch .cluster { right: calc(12px + var(--sr)); top: calc(150px + var(--st)); }
+  .touch .warn { right: calc(12px + var(--sr)); top: calc(300px + var(--st)); }
+  .touch .sign { top: calc(144px + var(--st)); left: calc(66px + var(--sl)); }
+  .touch .hazard { top: calc(258px + var(--st)); left: calc(14px + var(--sl)); translate: none; }
+  .touch .task { bottom: calc(212px + var(--sb)); max-width: calc(100vw - 24px); width: max-content; }
+  .touch .toast { bottom: calc(256px + var(--sb)); }
+  .touch .drift { bottom: calc(290px + var(--sb)); }
+  .rail { width: 148px; left: calc(14px + var(--sl)); }
+  .wheel.buttons { left: calc(10px + var(--sl)); }
+  .wheel.buttons .pad { width: 70px; }
+  .pedals { right: calc(10px + var(--sr)); }
+  .pedals:has(.pad-shiftUp) { grid-template: 'shiftUp nitrous handbrake' 62px 'shiftDown brake throttle' 104px / 48px 64px 76px; gap: 8px; }
+  .pedals:has(.pad-clutch) { grid-template: 'clutch nitrous handbrake' 62px 'shiftUp brake throttle' 52px 'shiftDown brake throttle' 52px / 48px 64px 76px; }
+  .touch .title h1 { font-size: 50px; } .touch .title .kanji { font-size: 46px; }
+}
+/* Fingers need bigger targets than a mouse does. */
+.touch .choice button, .touch .chips button { min-height: 40px; padding: 7px 13px; }
+.touch .hub nav button { padding: 11px 13px; }
+.touch :is(.menu-scroll, .status, footer) { padding-left: max(18px, var(--sl)); padding-right: max(18px, var(--sr)); }
+.touch footer { padding-bottom: calc(10px + var(--sb)); padding-top: 10px; }
+.touch .menu { padding-top: var(--st); }
+.title { overflow-y: auto; justify-content: safe center; }
+.touch .title { padding: calc(14px + var(--st)) max(28px, var(--sr)) calc(14px + var(--sb)) max(28px, var(--sl)); }
+.touch .title > * { flex: none; width: 100%; max-width: 460px; }
+@media (max-height: 520px) {
+  .title { gap: 8px; }
+  .title h1 { font-size: 42px; margin-bottom: 4px; } .title .kanji { font-size: 38px; }
+  .title button { padding: 7px 16px; font-size: 20px; } .title button small { font-size: 15px; }
+  .touch .title { width: min(420px, 100%); }
+  .touch .menu:not(.title) footer { display: flex; gap: 10px; } .touch .menu footer .back { margin: 0; flex: 1; } .touch .menu footer .go { flex: 2; font-size: 20px; padding: 8px; }
+  .overlay { padding: 16px 24px; } .overlay > h2 { font-size: 34px; }
+  .touch .status { padding-top: 10px; padding-bottom: 6px; } .touch .status dl { font-size: 17px; grid-template-columns: auto auto auto auto; column-gap: 12px; } .status h1 { font-size: 27px; }
+  .touch .hub-foot button { padding: 7px 16px; }
+}

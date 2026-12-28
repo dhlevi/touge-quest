@@ -4,7 +4,7 @@
 
 ### [▶ Play it in your browser](https://dhlevi.github.io/touge-quest/)
 
-Free, nothing to install. Needs a keyboard or a gamepad.
+Free, nothing to install. Play with a keyboard, a gamepad, or your thumbs on a phone.
 
 ![Two cars sliding down an autumn pass at dusk, tyres smoking](docs/images/drift.jpg)
 
@@ -69,6 +69,8 @@ TypeScript and Three.js, with the driving physics written from scratch.
 | Mute | M | |
 
 Change any key under **Controls** on the title screen.
+
+**On a phone or tablet** the controls are on the screen: steer with your left thumb, by sliding it or with buttons, and work the pedals with your right. Resting a thumb between two pedals presses both. In replays, drag to look round, use two fingers to move, and pinch to zoom. For full screen, use the button on the title screen, or on an iPhone add the page to your home screen.
 
 Starting a drift: turn in, tap the handbrake, then stay on the throttle and steer less than you think.
 The front wheels countersteer by themselves. Turn Drift assist off in the garage to do it the hard way.

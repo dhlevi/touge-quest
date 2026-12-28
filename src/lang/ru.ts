@@ -806,4 +806,12 @@ export default {
   "kg": "кг",
   "m": "м",
   "PS": "л. с.",
+  "Steering": "Руль",
+  "Slide a thumb": "Сдвигать палец",
+  "Left and right buttons": "Кнопки влево и вправо",
+  "Full screen": "Во весь экран",
+  "Hide": "Скрыть",
+  "Drag to look, two fingers to move, pinch to zoom": "Тяните для обзора, двумя пальцами двигайтесь, сводите их для масштаба",
+  "Steer with your left thumb and work the pedals with your right. Rest it between two pedals to press both. In replays, drag to look round, use two fingers to move, and pinch to zoom.": "Рулите левым большим пальцем, а педали жмите правым. Между двумя педалями он нажимает обе. В повторах тяните для обзора, двигайтесь двумя пальцами и сводите их для масштаба.",
+  "To play full screen, add this page to your home screen and open it from there.": "Чтобы играть во весь экран, добавьте эту страницу на главный экран и откройте её оттуда.",
 } satisfies Dictionary;

@@ -12,6 +12,7 @@ import type { Direction, Track } from '../sim/track';
 import { label } from '../keys';
 import { measure, num, t } from '../text';
 import { h, svg } from './dom';
+import type { Steering } from './touch';
 import { openKeys } from './keyPanel';
 import { COUNTRIES, countryOf, ROAD_NAME, type CountryId, type RoadKind } from '../sim/country';
 import { fogPaths, loosePaths, routePath } from './hud';
@@ -24,13 +25,15 @@ export interface Setup {
   rival: RivalId | 'none'; rivalCar: string;
   mode: 'drive' | 'watch';
   gearbox: Gearbox;
+  /** On a touch screen. */
+  steering: Steering;
   driftAssist: 'on' | 'off';
   racingLine: LineMode;
   speedFx: 'full' | 'subtle' | 'off';
 }
 export const DEFAULT_SETUP: Setup = {
   seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none', country: 'japan', road: 'tarmac', coast: false, hazards: 'off',
-  carId: 'tanuki', tyre: 'street', paint: null, format: 'race', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', driftAssist: 'on', racingLine: 'off',
+  carId: 'tanuki', tyre: 'street', paint: null, format: 'race', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', steering: 'slide', driftAssist: 'on', racingLine: 'off',
   // Blur and shake can make people ill, so respect the system setting.
   speedFx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full',
 };
@@ -53,8 +56,15 @@ function choice<K extends keyof Setup>(s: Setup, set: (p: Partial<Setup>) => voi
   return h('fieldset', { class: 'choice' }, h('legend', {}, t(label)), h('div', {}, ...options.map(([v, name]) =>
     h('button', { type: 'button', 'aria-pressed': s[key] === v, 'data-key': `${key}-${v}`, onclick: () => set({ [key]: v }) }, t(name)))));
 }
+/** How to steer with thumbs. Only seen on a touch screen. */
+export function steeringChoice(s: Setup, set: (p: Partial<Setup>) => void) {
+  const el = choice(s, set, 'steering', 'Steering', [['slide', 'Slide a thumb'], ['buttons', 'Left and right buttons']]);
+  el.classList.add('touch-only');
+  return el;
+}
 function drivingChoices(s: Setup, set: (p: Partial<Setup>) => void) {
   return [
+    steeringChoice(s, set),
     choice(s, set, 'gearbox', 'Gearbox', [['auto', 'Auto'], ['manual', 'Manual (no clutch)'], ['clutch', 'Manual (clutch)']]),
     choice(s, set, 'driftAssist', 'Drift assist', [['on', 'On'], ['off', 'Off']]),
     choice(s, set, 'racingLine', 'Racing line', [['on', 'Full'], ['corners', 'Corners only'], ['off', 'Off']]),

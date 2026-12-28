@@ -32,5 +32,13 @@ export function resetKeys() { bound = defaults(); save(); }
 
 const NAMES: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', MetaLeft: 'Cmd', MetaRight: 'Right Cmd', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\' };
 export const keyName = (code: string) => t(NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num '));
-/** First key for an action, for hints. */
-export const label = (a: Action) => (bound[a][0] ? keyName(bound[a][0]) : t('not set'));
+/** Is a finger, rather than a key or a pad, what was last used? Hints and controls follow it. */
+let touch = false;
+export const touching = () => touch;
+export function setTouching(on: boolean) {
+  touch = on;
+  document.documentElement.classList.toggle('touch', on);
+}
+const DRAWN: Partial<Record<Action, string>> = { rewind: '↺', line: '〜' };
+/** First key for an action, for hints, or what is drawn on its button. */
+export const label = (a: Action) => (touch && DRAWN[a] ? DRAWN[a] : bound[a][0] ? keyName(bound[a][0]) : t('not set'));

@@ -5,7 +5,7 @@ import type { FogBank } from '../sim/fog';
 import type { Corner, Track } from '../sim/track';
 import { speedIn, speedText, speedUnit } from '../sim/country';
 import { LOOK_TIME, siteName } from '../sim/hazards';
-import { label } from '../keys';
+import { label, touching } from '../keys';
 import { measure, num, t } from '../text';
 import { formatTime, h, svg } from './dom';
 
@@ -191,7 +191,8 @@ export class Hud {
       const v = (Math.max(1, s - race.track.startS - p.sector * 100) / Math.max(0.5, race.time - p.since)), want = race.config.target!;
       out.push(t('Hold {speed} average', { speed: `${Math.round(speedIn(race.country, want))} ${speedUnit(race.country)}` }), race.time > 1 ? t('This stretch {speed}', { speed: Math.round(speedIn(race.country, v)) }) : '', p.last !== null ? t('{n} points (last +{last})', { n: p.points, last: p.last }) : t('{n} points', { n: p.points }));
     }
-    if (this.rewinds !== null) out.push(this.rewinds ? t(this.rewinds > 1 ? '{n} rewinds ({key})' : '{n} rewind ({key})', { n: this.rewinds, key: label('rewind') }) : '');
+    // On a touch screen the count is on the button.
+    if (this.rewinds !== null && !touching()) out.push(this.rewinds ? t(this.rewinds > 1 ? '{n} rewinds ({key})' : '{n} rewind ({key})', { n: this.rewinds, key: label('rewind') }) : '');
     this.text('task', out.filter(Boolean).join('  ·  '));
   }
   private marks = '';

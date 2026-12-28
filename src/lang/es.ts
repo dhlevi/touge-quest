@@ -806,4 +806,12 @@ export default {
   "kg": "kg",
   "m": "m",
   "PS": "CV",
+  "Steering": "Dirección",
+  "Slide a thumb": "Deslizar el pulgar",
+  "Left and right buttons": "Botones izquierda y derecha",
+  "Full screen": "Pantalla completa",
+  "Hide": "Ocultar",
+  "Drag to look, two fingers to move, pinch to zoom": "Arrastra para mirar, dos dedos para moverte, pellizca para el zoom",
+  "Steer with your left thumb and work the pedals with your right. Rest it between two pedals to press both. In replays, drag to look round, use two fingers to move, and pinch to zoom.": "Gira con el pulgar izquierdo y usa los pedales con el derecho. Apóyalo entre dos pedales para pisar ambos. En las repeticiones, arrastra para mirar, usa dos dedos para moverte y pellizca para el zoom.",
+  "To play full screen, add this page to your home screen and open it from there.": "Para jugar a pantalla completa, añade esta página a tu pantalla de inicio y ábrela desde ahí.",
 } satisfies Dictionary;

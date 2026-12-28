@@ -1,11 +1,14 @@
-import { actionFor, keysFor, type Action } from './keys';
+import { actionFor, keysFor, setTouching, type Action } from './keys';
 import { approach, clamp } from './sim/math';
 import type { Controls } from './sim/vehicle';
 
 const PRESSES = ['pause', 'recover', 'camera', 'mute', 'watch', 'line', 'rewind', 'zoomIn', 'zoomOut', 'tiltUp', 'tiltDown', 'photo'] as const satisfies Action[];
 type Press = (typeof PRESSES)[number];
 
-/** Keyboard and gamepad, merged into the sim's Controls. */
+/** Seconds the clutch goes down for a shift asked for by touch, and how far into that the lever moves. */
+const DIP = 0.16, LEVER = 0.08;
+
+/** Keyboard, gamepad and touch, merged into the sim's Controls. */
 export class Input {
   private down = new Set<string>();
   private steer = 0;
@@ -13,9 +16,15 @@ export class Input {
   /** Right stick, for turning a free camera. */
   readonly look = { x: 0, y: 0 };
   private padButtons: boolean[] = [];
+  /** On-screen controls, while they are up. */
+  touch: { held: ReadonlySet<Action>; steer: number | null } | null = null;
+  private dip = 0;
+  private lever = 0;
   onAction: (a: Press) => void = () => {};
 
   constructor() {
+    setTouching(matchMedia('(hover: none) and (pointer: coarse)').matches);
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') setTouching(true); }, true);
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       const a = actionFor(e.code);
@@ -23,16 +32,28 @@ export class Input {
       // Keep the page still, but let a focused button have its Space and Enter.
       if (!(e.target instanceof HTMLButtonElement)) e.preventDefault();
       if (e.repeat) return;
+      setTouching(false);
       this.down.add(e.code);
-      if (a === 'shiftUp') this.shift = 1;
-      if (a === 'shiftDown') this.shift = -1;
-      if ((PRESSES as readonly Action[]).includes(a)) this.onAction(a as Press);
+      this.press(a);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
   }
 
-  private held(a: Action) { return keysFor(a).some((c) => this.down.has(c)); }
+  /** Something was pressed, on whatever it was pressed. */
+  press(a: Action) {
+    if (a === 'shiftUp') this.shift = 1;
+    if (a === 'shiftDown') this.shift = -1;
+    if ((PRESSES as readonly Action[]).includes(a)) this.onAction(a as Press);
+  }
+  /** A shift from the screen. Thumbs are busy enough, so the clutch goes down by itself if there is one. */
+  tapShift(a: Action, clutch: boolean) {
+    if (!clutch) { this.press(a); return; }
+    this.dip = DIP;
+    this.lever = a === 'shiftUp' ? 1 : -1;
+  }
+
+  private held(a: Action) { return keysFor(a).some((c) => this.down.has(c)) || !!this.touch?.held.has(a); }
 
   /** Up or down, for a free camera: the shift keys, held. */
   lift() {
@@ -45,12 +66,15 @@ export class Input {
     const want = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0);
     // Keys are on/off, so wind the wheel on, snap it back through centre, and release quickly.
     const rate = want === 0 ? 7 : Math.sign(want) !== Math.sign(this.steer) ? 9 : 4.2;
-    this.steer = approach(this.steer, want, rate * dt);
+    // A thumb on the wheel is already smooth.
+    this.steer = this.touch?.steer ?? approach(this.steer, want, rate * dt);
     out.steer = this.steer;
     out.throttle = this.held('throttle') ? 1 : 0;
     out.brake = this.held('brake') ? 1 : 0;
     out.handbrake = this.held('handbrake');
-    out.clutch = this.held('clutch') ? 1 : 0;
+    out.clutch = this.held('clutch') || this.dip > 0 ? 1 : 0;
+    this.dip = Math.max(0, this.dip - dt);
+    if (this.lever && this.dip <= DIP - LEVER) { this.shift = this.lever; this.lever = 0; }
     out.nitrous = this.held('nitrous');
 
     const pad = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
@@ -68,6 +92,7 @@ export class Input {
       edge(5, () => { this.shift = 1; }); edge(4, () => { this.shift = -1; });
       for (const [i, a] of [[3, 'recover'], [9, 'pause'], [8, 'camera'], [12, 'line'], [14, 'rewind']] as const) edge(i, () => this.onAction(a));
       this.padButtons = pad.buttons.map((b) => b.pressed);
+      if (Math.abs(x) > 0.3 || this.padButtons.includes(true)) setTouching(false);
     }
     out.shift = this.shift;
     this.shift = 0;

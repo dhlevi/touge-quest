@@ -1,10 +1,10 @@
-import { label } from '../keys';
+import { label, touching } from '../keys';
 import { CAMERA_NAME, type CameraMode } from '../render/view';
 import { t } from '../text';
 import { formatTime, h } from './dom';
 
 const SPEEDS: [number, string][] = [[0.25, '¼×'], [0.5, '½×'], [1, '1×'], [2, '2×'], [4, '4×']];
-const FLY = () => t('Drag to look, {move} to move, {down} {up} down and up, wheel to zoom', { move: (['throttle', 'left', 'brake', 'right'] as const).map(label).join(' '), down: label('shiftDown'), up: label('shiftUp') });
+const FLY = () => touching() ? t('Drag to look, two fingers to move, pinch to zoom') : t('Drag to look, {move} to move, {down} {up} down and up, wheel to zoom', { move: (['throttle', 'left', 'brake', 'right'] as const).map(label).join(' '), down: label('shiftDown'), up: label('shiftUp') });
 
 interface Doing {
   /** Seconds of recording, and what the clock read at the start of it. */
@@ -34,7 +34,7 @@ export class ReplayBar {
     this.el = h('div', { class: 'replay-bar', role: 'group', 'aria-label': t('Replay controls') },
       h('div', { class: 'replay-row' }, this.playing, button(t('−5 s'), () => this.skip(-5)), button(t('+5 s'), () => this.skip(5)), this.slider, this.clock, button(t('Stop watching'), act.stop)),
       h('div', { class: 'replay-row' }, h('span', { class: 'speeds' }, ...this.speeds), h('label', {}, `${t('Camera')} `, this.cams),
-        act.cars > 1 && button(t('Next car'), act.car), button(t('Hide ({key})', { key: label('photo') }), act.hide), button(t('Save picture'), act.picture)),
+        act.cars > 1 && button(t('Next car'), act.car), button(touching() ? t('Hide') : t('Hide ({key})', { key: label('photo') }), act.hide), button(t('Save picture'), act.picture)),
       this.help);
     this.playing.addEventListener('click', () => this.playing.blur());
     this.at(0);

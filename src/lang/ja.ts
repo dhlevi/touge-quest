@@ -806,4 +806,12 @@ export default {
   "kg": "kg",
   "m": "m",
   "PS": "PS",
+  "Steering": "ハンドル操作",
+  "Slide a thumb": "親指でスライド",
+  "Left and right buttons": "左右ボタン",
+  "Full screen": "全画面",
+  "Hide": "隠す",
+  "Drag to look, two fingers to move, pinch to zoom": "ドラッグで見回す、2本指で移動、ピンチでズーム",
+  "Steer with your left thumb and work the pedals with your right. Rest it between two pedals to press both. In replays, drag to look round, use two fingers to move, and pinch to zoom.": "左の親指でハンドル、右の親指でペダルを操作します。2つのペダルの間に置くと両方踏めます。リプレイでは、ドラッグで見回し、2本指で移動、ピンチでズームします。",
+  "To play full screen, add this page to your home screen and open it from there.": "全画面で遊ぶには、このページをホーム画面に追加してそこから開いてください。",
 } satisfies Dictionary;

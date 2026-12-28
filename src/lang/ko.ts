@@ -806,4 +806,12 @@ export default {
   "kg": "kg",
   "m": "m",
   "PS": "마력",
+  "Steering": "조향 방식",
+  "Slide a thumb": "엄지 밀기",
+  "Left and right buttons": "좌우 버튼",
+  "Full screen": "전체 화면",
+  "Hide": "숨기기",
+  "Drag to look, two fingers to move, pinch to zoom": "드래그로 둘러보기, 두 손가락으로 이동, 벌리고 오므려 확대/축소",
+  "Steer with your left thumb and work the pedals with your right. Rest it between two pedals to press both. In replays, drag to look round, use two fingers to move, and pinch to zoom.": "왼쪽 엄지로 조향하고 오른쪽 엄지로 페달을 밟습니다. 두 페달 사이에 올리면 둘 다 눌립니다. 리플레이에서는 드래그로 둘러보고, 두 손가락으로 이동하고, 벌리고 오므려 확대/축소합니다.",
+  "To play full screen, add this page to your home screen and open it from there.": "전체 화면으로 하려면 이 페이지를 홈 화면에 추가하고 거기서 여세요.",
 } satisfies Dictionary;

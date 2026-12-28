@@ -38,6 +38,7 @@ src/text.ts   Translation. Keys are the English text; dictionaries are in src/la
               A dictionary can give plural forms (Russian does), and measure() translates units
 src/career/   The roguelite around the races: days, money, reputation, garage, betting. Plain data and logic.
 src/render/   Draws a Race. Reads the sim, never writes to it.
+src/ui/touch.ts  On-screen controls. Input merges them with keys and pad. <html class="touch"> decides which hints and controls show
 src/ui/       Garage, HUD, results, replay player (plain DOM)
 src/main.ts   Game loop and screens
 ```

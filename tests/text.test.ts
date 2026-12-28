@@ -36,7 +36,7 @@ function calls(src: string, fn: string): string[] {
 /** Everything that can be asked for. */
 function keysInUse(): Set<string> {
   const menu = read('src/ui/menu.ts'), keys = new Set<string>();
-  for (const f of ['src/main.ts', 'src/keys.ts', 'src/ui/hud.ts', 'src/ui/results.ts', 'src/ui/replayBar.ts', 'src/ui/paintShop.ts', 'src/ui/keyPanel.ts', 'src/ui/menu.ts', 'src/ui/career/hub.ts', 'src/career/world.ts']) calls(read(f), 't').forEach((k) => keys.add(k));
+  for (const f of ['src/main.ts', 'src/keys.ts', 'src/ui/hud.ts', 'src/ui/results.ts', 'src/ui/replayBar.ts', 'src/ui/paintShop.ts', 'src/ui/keyPanel.ts', 'src/ui/touch.ts', 'src/ui/menu.ts', 'src/ui/career/hub.ts', 'src/career/world.ts']) calls(read(f), 't').forEach((k) => keys.add(k));
   calls(read('src/sim/race.ts').replace(/this\.say/g, 'say'), 'say').forEach((k) => keys.add(k));
   calls(read('src/career/career.ts'), 'tr').forEach((k) => keys.add(k));
   calls(read('src/career/career.ts').replace(/(this|c)\.note/g, 'note').replace('note(text: string', ''), 'note').forEach((k) => keys.add(k));

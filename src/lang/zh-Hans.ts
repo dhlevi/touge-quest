@@ -806,4 +806,12 @@ export default {
   "kg": "公斤",
   "m": "米",
   "PS": "马力",
+  "Steering": "转向方式",
+  "Slide a thumb": "拇指滑动",
+  "Left and right buttons": "左右按钮",
+  "Full screen": "全屏",
+  "Hide": "隐藏",
+  "Drag to look, two fingers to move, pinch to zoom": "拖动转视角，双指移动，捏合缩放",
+  "Steer with your left thumb and work the pedals with your right. Rest it between two pedals to press both. In replays, drag to look round, use two fingers to move, and pinch to zoom.": "用左手拇指转向，右手拇指踩踏板。放在两个踏板之间可同时踩下。回放时，拖动转视角，双指移动，捏合缩放。",
+  "To play full screen, add this page to your home screen and open it from there.": "想全屏游玩，请将此页面添加到主屏幕，再从那里打开。",
 } satisfies Dictionary;

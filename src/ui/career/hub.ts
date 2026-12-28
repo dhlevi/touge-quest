@@ -279,7 +279,7 @@ export function newCareer(start: (seed: string, starter: number, country: Countr
       h('div', { class: 'lands' }, ...continents.map((k) => h('div', {}, h('h3', {}, k), h('div', { class: 'chips', role: 'group', 'aria-label': k }, ...all.filter((c) => c.continent === k).map((c) => h('button', { type: 'button', 'aria-pressed': land === c.id, 'data-key': `land-${c.id}`, onclick: () => { land = c.id; draw(); } }, c.name)))))),
       landCard(land), h('h2', {}, 'Pick your first car'),
       ...STARTERS.map(({ carId, extra }, i) => { const s = carById(carId); return h('button', { type: 'button', class: 'car wide', 'aria-pressed': pick === i, 'data-key': `start-${i}`, style: `--paint:#${s.color.toString(16).padStart(6, '0')}`, onclick: () => { pick = i; draw(); } }, h('b', {}, s.name), h('span', {}, describe(s)), h('span', {}, s.blurb), h('span', {}, `Leaves you ${money(B.START_MONEY + extra)}`)); }),
-      h('p', {}, 'Wreck your car and you need the cash for another, or the run is over. Work your reputation up, beat the regional pro, and move on. Five regions make a legend.'),
+      h('p', {}, 'Leave the road and your race is over. Smash the car beyond repair and you need the cash for another, or the run is over. Work your reputation up, beat the regional pro, and move on. Five regions make a legend.'),
       h('div', { class: 'seed' }, h('label', { for: 'run' }, 'World seed'), seed)),
     h('footer', { class: 'hub-foot' }, h('button', { class: 'go', type: 'button', 'data-key': 'begin', onclick: () => start(seed.value.trim() || 'touge', pick, land) }, 'Start'), h('button', { type: 'button', onclick: back }, 'Back')));
     el.querySelector('.menu-scroll')!.scrollTop = top;

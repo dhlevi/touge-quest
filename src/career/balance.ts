@@ -16,7 +16,7 @@ export const REP_WIN = by([9, 12, 15, 18, 21]);
 export const REP_PRO = by([12, 18, 25, 32, 40]);
 export const REP_WRECK = -4;
 /** Dearest car the regional dealer will stock. */
-export const DEALER_LIMIT = by([8000, 21000, 36000, 50000, 1e9]);
+export const DEALER_LIMIT = by([8000, 21000, 36000, 1e9, 1e9]);
 
 export const START_MONEY = 2600;
 /** Cost of the 2nd, 3rd... garage slot. */

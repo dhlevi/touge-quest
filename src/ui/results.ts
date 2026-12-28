@@ -31,7 +31,7 @@ export function results(race: Race, player: Entry | null, again: () => void, gar
       ...(e.penalty ? row('Resets', `${e.penalty / RECOVERY_PENALTY} (+${e.penalty} s)`) : []),
       ...(e.car.tumble ? row('Barrel rolls', String(e.car.tumble.rolls)) : []),
       ...row('Driver', injury(e)),
-      ...row('Repairs', e.car.tumble || e.car.totalDamage >= 1 ? `Write-off, $${e.car.spec.price.toLocaleString('en')}` : repairBill(e) ? `$${repairBill(e).toLocaleString('en')}` : 'None')));
+      ...row('Repairs', e.car.beyondRepair ? `Write-off, $${e.car.spec.price.toLocaleString('en')}` : repairBill(e) ? `$${repairBill(e).toLocaleString('en')}` : 'None')));
   return h('div', { class: 'overlay results', tabindex: -1 },
     h('h2', { class: over ? 'bad' : won ? 'good' : '' }, title),
     h('div', { class: 'result-cards' }, ...order.map(card)),

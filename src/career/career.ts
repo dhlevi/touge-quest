@@ -82,7 +82,7 @@ export interface Outcome {
   order: number[];
   finished: boolean[];
   times: (number | null)[];
-  player: null | { damage: Damage; lamps: [number, number]; wear: number; hit: number; wrecked: boolean; tally?: Tally; drift?: number; topSpeed?: number };
+  player: null | { damage: Damage; lamps: [number, number]; wear: number; hit: number; /** Didn't make it to the end. */ wrecked: boolean; /** The car is scrap. */ writtenOff: boolean; tally?: Tally; drift?: number; topSpeed?: number };
   /** Spotter runs: sites recognised, and whether the evening ran out. Safety runs: points and the most possible. */
   found?: number[];
   late?: boolean;
@@ -96,7 +96,7 @@ export function outcomeOf(race: Race, playerDrives: boolean): Outcome {
     times: race.entries.map((x) => x.finishTime),
     player: playerDrives ? {
       damage: { ...e.car.damage }, lamps: [...e.car.lamps], wear: e.car.wheels.reduce((a, w) => a + w.wear, 0) / 4,
-      hit: Math.max(e.car.maxHit, e.car.tumble?.maxHit ?? 0), wrecked: e.car.tumble !== null || e.car.totalDamage >= 1,
+      hit: Math.max(e.car.maxHit, e.car.tumble?.maxHit ?? 0), wrecked: e.car.wrecked, writtenOff: e.car.beyondRepair,
       tally: { ...e.tally }, drift: e.driftScore, topSpeed: e.topSpeed,
     } : null,
     found: race.road.sites.filter((x) => race.knows(x.id)).map((x) => x.id), late: race.late, paper: race.paper ? { points: race.paper.points, most: race.paper.most } : undefined,
@@ -577,7 +577,7 @@ export class Career {
       s.injury = combine(s.injury, hurt);
       rep.lines.push(['Injury', `${hurt.name}, ${days(s.injury!.days)}`]);
     }
-    if (p.wrecked) {
+    if (p.writtenOff) {
       const scrap = Math.round((spec.price * 0.04) / 10) * 10;
       s.money += scrap;
       s.cars = s.cars.filter((x) => x !== c);
@@ -591,6 +591,7 @@ export class Career {
     c.lamps = [...p.lamps];
     c.tyres[c.fitted] = p.wear;
     if (damageOf(c) > before + 0.01) rep.lines.push(['Repair estimate', cash(-repairCost(c))]);
+    if (p.wrecked) rep.notes.push(damageOf(c) > 0.4 ? 'It took a winch to get the car back up, but it can be saved.' : 'They towed the car back up. It looks worse than it is.');
     if (p.wear > 0.7) rep.notes.push('Those tyres are nearly done.');
   }
 

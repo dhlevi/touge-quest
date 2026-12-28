@@ -12,7 +12,7 @@ const start = (run = 'test') => Career.start(run, 0);
 const result = (n: number, place: number, o: Partial<NonNullable<Outcome['player']>> = {}): Outcome => {
   const others = Array.from({ length: n - 1 }, (_, i) => i + 1), order = [...others];
   order.splice(place - 1, 0, 0);
-  const player = { damage: { front: 0, rear: 0, left: 0, right: 0 }, lamps: [1, 1] as [number, number], wear: 0.1, hit: 0, wrecked: false, ...o };
+  const player = { damage: { front: 0, rear: 0, left: 0, right: 0 }, lamps: [1, 1] as [number, number], wear: 0.1, hit: 0, wrecked: false, writtenOff: false, ...o };
   const finished = order.map((_, i) => !(i === 0 && player.wrecked));
   return { order, finished, times: finished.map((f) => (f ? 80 : null)), player };
 };
@@ -100,11 +100,25 @@ describe('racing for money', () => {
       const o = c.offers()[0];
       c.s.money = money;
       c.begin({ kind: 'race', offer: o });
-      c.finish(result(o.rivals.length + 1, 1, { wrecked: true, hit: 15 }));
+      c.finish(result(o.rivals.length + 1, 1, { wrecked: true, writtenOff: true, hit: 15 }));
       expect(c.s.cars).toHaveLength(0);
     }
     expect(broke.s.over?.won).toBe(false);
     expect(rich.s.over).toBeNull();
+  });
+});
+
+describe('leaving the road', () => {
+  it('ends the race, but keeps a car that can be mended', () => {
+    const c = start('off'), o = c.offers().find((x) => x.stake === 0)!, uid = c.car!.uid;
+    c.begin({ kind: 'race', offer: o });
+    const rep = c.finish(result(o.rivals.length + 1, 1, { wrecked: true, hit: 3, damage: { front: 0.1, rear: 0, left: 0.2, right: 0 }, lamps: [0, 1] }));
+    expect(rep.title).toBe('Did not finish');
+    expect(c.car!.uid).toBe(uid);
+    expect(c.car!.damage.left).toBeCloseTo(0.2);
+    expect(c.car!.lamps[0]).toBe(0);
+    expect(c.s.stats.wrecks).toBe(0);
+    expect(c.s.injury).toBeNull();
   });
 });
 

@@ -46,9 +46,12 @@ function play(run: string, skill: number, reckless: number) {
     while (left.length) { let x = rng.next() * left.reduce((a, i) => a + p[i], 0), k = 0; while (k < left.length - 1 && (x -= p[left[k]]) > 0) k++; order.push(...left.splice(k, 1)); }
     const wrecked = rng.chance(0.02 + 0.07 * reckless * (1.2 - skill)), scrape = rng.chance(0.35 + 0.3 * reckless) ? rng.next() ** 2 * 0.35 : 0;
     const d = { front: car.damage.front + scrape, rear: car.damage.rear, left: car.damage.left + scrape * 0.5, right: car.damage.right };
+    // Off the mountain: most cars come back dented, about a quarter don't come back.
+    const crash = wrecked ? rng.next() ** 1.2 : 0, writtenOff = wrecked && Math.max(d.front, d.left) + crash > 0.85;
+    if (wrecked) { d.front = Math.min(1, d.front + crash * 0.7); d.left = Math.min(1, d.left + crash * 0.7); d.right = Math.min(1, d.right + crash * 0.4); }
     const finished = field.map((_, i) => !(i === 0 && wrecked));
     if (wrecked) { order.splice(order.indexOf(0), 1); order.push(0); }
-    const out: Outcome = { order, finished, times: finished.map((f) => (f ? 90 : null)), player: { damage: d, lamps: car.lamps, wear: Math.min(1, (car.tyres[car.fitted] ?? 0) + 0.05), hit: wrecked ? rng.range(6, 20) : scrape * 25, wrecked,
+    const out: Outcome = { order, finished, times: finished.map((f) => (f ? 90 : null)), player: { damage: d, lamps: car.lamps, wear: Math.min(1, (car.tyres[car.fitted] ?? 0) + 0.05), hit: wrecked ? 2 + crash * 18 : scrape * 25, wrecked, writtenOff,
       ...(STYLE && { topSpeed: 20, drift: STYLE === 'Drifter' ? 2500 : 0, tally: { bumps: STYLE === 'Menace' ? 3 : 0, scrapes: STYLE === 'Gentleman' ? 0 : 2, smashes: 0, scares: 0, tickets: 0, into: (STYLE === 'Menace' ? { [rng.int(1, field.length - 1)]: 3 } : {}) as Record<number, number> } }) } };
     const before = s.money;
     const said = c.finish(out);

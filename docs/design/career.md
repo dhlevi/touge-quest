@@ -67,13 +67,16 @@ name follows how you drive now. Each has three levels, reached after roughly 3, 
 - **Menace:** calm drivers move over for you. Hotheads arrive already cross.
 - **Rocket:** challengers stake more.
 
+**Leaving the road** ends the race. The car is only lost if it is at least 80% damaged when it stops (`BEYOND_REPAIR` in
+`sim/vehicle.ts`); otherwise it comes back with whatever it hit on the way down, to be repaired as usual.
+
 **Countries.** One is chosen at the start and lasts the run. Each has four quarters of its own (monsoon, dry season, high
 summer), pass types, names and hazards. All of it is data in `sim/country.ts`, so adding one is a single entry. The first pass
 in a region is always tarmac.
 
 **Pace.** Target days per region: 15, 20 to 30, 30 to 40, then 50 to 80 for each of the last two. Reputation sets the length, and
 a sponsor's cheque on arrival keeps money from being the wall. `npm run balance` prints days per region. A strong scripted
-driver takes about 12, 25, 41, 50 and 68; a middling one 13, 30, 39, 89 and 61. Moving on jumps to the first day of the next
+driver takes about 13, 25, 38, 41 and 58; a middling one 12, 23, 38, 76 and 50. Moving on jumps to the first day of the next
 season. Injuries heal and workshop jobs finish on the way, and nothing is charged for it.
 
 **Crowds.** They stand on the outside of the sharpest corners. Drift points count for 1.5 times as much in front of them.

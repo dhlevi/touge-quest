@@ -360,7 +360,7 @@ class Game {
     } else if (race.time < 0.9) {
       if (this.countShown > 0) { this.countShown = 0; this.audio.beep(true); }
       big = { text: 'Go', tone: 'go' };
-    } else if (e.car.tumble) big = e.car.tumble.rolls >= 1 ? { text: `${Math.floor(e.car.tumble.rolls)}× roll`, tone: 'bad' } : null;
+    } else if (e.car.tumble) big = e.car.tumble.rolls >= 1 ? { text: `${Math.floor(e.car.tumble.rolls)}× roll`, tone: 'bad' } : e.car.tumble.atRest ? { text: 'Off the road', tone: 'bad' } : null;
     else if (e.out) big = { text: 'Wrecked', tone: 'bad' };
     else if (e.finishTime !== null) big = { text: 'Finish', tone: 'go' };
     const saveable = !me.ai && me.out && !this.replaying && !race.late && this.rewindsLeft > 0 && this.rewinder;

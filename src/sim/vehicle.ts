@@ -86,6 +86,8 @@ const ENGINE_INERTIA = 0.11;
 const IDLE = 900;
 /** Disc temperature, °C, where brakes begin to fade. */
 export const FADE_START = 380;
+/** Damage at which a car that has rolled down the mountain is only good for scrap: by then the shell is twisted. */
+export const BEYOND_REPAIR = 0.8;
 /** Below this speed slip is measured against a constant, which keeps standstill stable. */
 const SLIP_VMIN = 3;
 
@@ -167,7 +169,10 @@ export class Vehicle {
   get driftAngle() {
     return this.speed < 3 ? 0 : wrapAngle(Math.atan2(this.vz, this.vx) - this.yaw);
   }
+  /** Out of the race: off the mountain, or too broken to drive on. */
   get wrecked() { return this.tumble !== null || this.totalDamage >= 1; }
+  /** Not worth repairing. Leaving the road doesn't do that by itself; what it hits on the way down might. */
+  get beyondRepair() { return this.totalDamage >= (this.tumble ? BEYOND_REPAIR : 1); }
   get totalDamage() {
     const d = this.damage;
     return clamp01(Math.max(d.front, d.rear, d.left, d.right) * 0.75 + (d.front + d.rear + d.left + d.right) * 0.12);
@@ -195,7 +200,10 @@ export class Vehicle {
     const follow = Math.atan2(this.v + this.yawRate * f.px, Math.max(Math.abs(u), 0.5));
     const k = 0.88 * smoothstep(3, 9, u);
     const mu = (this.wheels[0].mu + this.wheels[1].mu) / 2;
-    return { self: k * follow, range: lerp(lock, this.peakSlipAngle(mu) * 1.3, smoothstep(2, 17, Math.abs(u))) };
+    // Full steering asks for the most grip, not the most angle: beyond the peak the front only ploughs.
+    // What `self` leaves out has to be made up here, or slow corners would never reach the peak.
+    const best = this.peakSlipAngle(mu) * 1.2 + (1 - k) * Math.abs(follow);
+    return { self: k * follow, range: lerp(lock, Math.min(lock, best), smoothstep(2.5, 8, Math.abs(u))) };
   }
 
   step(dt: number, c: Controls) {
@@ -369,6 +377,8 @@ export class Vehicle {
       const t = clamp((wheels[a].omega - wheels[b].omega) * 160, -cap, cap) / 2;
       torque[a] -= t; torque[b] += t;
     };
+    // Driven front wheels that spin up mid-corner stop steering, and a key has no half throttle.
+    if (drivenF && !c.handbrake) for (const k of [0, 1]) if (torque[k] > 0) torque[k] *= 1 - 0.75 * clamp01(Math.abs(c.steer) * 1.5) * smoothstep(1, 2, wheels[k].slip);
     couple(0, 1, spec.lsdFront);
     couple(2, 3, spec.lsdRear);
     if (drivenF && drivenR && !c.handbrake) {
@@ -426,7 +436,9 @@ export class Vehicle {
       w.omega += (dt * (torque[k] - fx * R)) / Ieff;
       const fade = Vehicle.brakeFade(w.brakeTemp);
       let tb = (this.brakeApplied * spec.brakeTorque * (front ? spec.brakeBias : 1 - spec.brakeBias) * fade) / 2;
-      if (this.assists.abs && wx > 2.5 && slipX / D < -kp * (front ? 1.15 : 0.8)) tb *= 0.14;
+      // Anti-lock that leaves the tyre something to turn with.
+      const turning = 1 - 0.55 * smoothstep(0.25, 1, Math.abs(ny));
+      if (this.assists.abs && wx > 2.5 && slipX / D < -kp * (front ? 1.15 : 0.8) * turning) tb *= 0.14;
       if (c.handbrake && !front) tb += 2600;
       const dw = (dt * tb) / Ieff;
       const heatIn = Math.min(tb, Math.abs(w.omega) / dt * Ieff) * Math.abs(w.omega);

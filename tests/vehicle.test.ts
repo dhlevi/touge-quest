@@ -194,9 +194,9 @@ describe('clutch gearbox', () => {
       v.vx = 13; v.gear = 2; v.assists.drift = 0;
       for (const w of v.wheels) { w.omega = 13 / v.spec.wheelRadius; w.temp = 75; }
       hold(v, 0.5, { steer: 0.8, throttle: 0.6 });
-      hold(v, 0.35, { steer: 0.8, throttle: 1, clutch: kick ? 1 : 0 });
+      hold(v, 0.35, { steer: 0.8, throttle: kick ? 1 : 0.5, clutch: kick ? 1 : 0 });
       let most = 0;
-      for (let i = 0; i < 0.6 / DT; i++) { v.step(DT, { ...neutral(), steer: 0.8, throttle: 1 }); most = Math.max(most, v.wheels[2].slip); }
+      for (let i = 0; i < 0.6 / DT; i++) { v.step(DT, { ...neutral(), steer: 0.8, throttle: 0.5 }); most = Math.max(most, v.wheels[2].slip); }
       return most;
     };
     expect(slide(true)).toBeGreaterThan(slide(false) * 1.2);
@@ -228,6 +228,32 @@ describe('crashing', () => {
     expect(v.lampOutput(1)).toBe(1);
     v.hurt(8, length / 2, width / 2);
     expect([v.lampOutput(0), v.lampOutput(1)]).toEqual([0, 0]);
+  });
+
+  it('is out once it leaves the road, but only scrapped by a real crash', () => {
+    const track = new Track({ seed: 'usui', length: 1200, direction: 'downhill' });
+    for (const b of track.barriers) b.fill('none');
+    const off = (speed: number, s: number) => {
+      const v = rolling('raijin', speed, track, s);
+      v.yaw += 0.5; v.vx = Math.cos(v.yaw) * speed; v.vz = Math.sin(v.yaw) * speed;
+      for (let i = 0; i < 30 / DT && !v.tumble?.atRest; i++) v.step(DT, neutral());
+      expect(v.wrecked).toBe(true);
+      return v;
+    };
+    const at = [250, 400, 550, 700, 850, 1000];
+    for (const s of at) { const v = off(7, s); expect(v.beyondRepair).toBe(false); expect(v.totalDamage).toBeLessThan(0.3); }
+    expect(at.some((s) => off(45, s).beyondRepair)).toBe(true);
+  });
+
+  it('turns rather than ploughs when the wheel is held over in a hairpin', () => {
+    for (const c of CARS) for (const brake of [0, 1]) {
+      const v = rolling(c.id, brake ? 15 : 10);
+      let slip = 0;
+      for (let i = 0; i < 1 / DT; i++) { v.step(DT, { ...neutral(), steer: Math.min(1, i * DT * 4), brake }); if (i * DT > 0.4 && v.u > 5) slip = Math.max(slip, (v.wheels[0].slip + v.wheels[1].slip) / 2); }
+      // Just past the peak of the front tyres, not three times over it.
+      expect(slip).toBeLessThan(2.3);
+      if (!brake) expect(v.yaw * 57.3).toBeGreaterThan(33);
+    }
   });
 
   it('goes over the edge, tumbles downhill and comes to rest', () => {

@@ -31,7 +31,7 @@ The front wheels countersteer by themselves. Turn Drift assist off in the garage
 ## Career
 
 Start with a cheap car and a little money. Each day, pick one: race, practise, watch and bet, challenge the regional pro, or
-rest. Win reputation, beat the pro, move to the next region. Five regions make a legend. Wreck your car without the
+rest. Win reputation, beat the pro, move to the next region. Five regions make a legend. Leaving the road ends the race; the car is only lost if it is smashed beyond repair. Lose it without the
 money for another and it is over. Do a spotter run before a race to find out what is on the
 road tonight: slow enough to see, quick enough to finish. The game saves by itself, and leaving mid-race forfeits the stake.
 

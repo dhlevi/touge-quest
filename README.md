@@ -8,11 +8,10 @@ Free, nothing to install. Play with a keyboard, a gamepad, or your thumbs on a p
 
 ![Two cars sliding down an autumn pass at dusk, tyres smoking](docs/images/drift.jpg)
 
-You have a cheap car, a little cash, and nobody knows your name. Every night somebody is waiting at the top of a mountain
-road for a race to the bottom. Win and your name gets around. Get it wrong and you are walking home.
+You start with a cheap car, some cash, and nobody knows your name. Every night somebody is waiting at the top of a mountain
+road for a race to the bottom. Win and your name gets around. Get it wrong and you're taking the bus home.
 
-Touge Quest is a top-down street racing roguelite about reading a road you have never driven, on tyres you can't quite
-trust, against people who remember what you did to them last week.
+Touge Quest is a run based, top-down street racing game, with some "roguelite" elements, about reading a road you have never driven, on tyres you can't quite trust, against people who remember what you did to them last week.
 
 |  |  |
 |---|---|
@@ -22,16 +21,15 @@ trust, against people who remember what you did to them last week.
 - **Every road is new.** Hairpins, esses, crests and cliff edges, generated from a seed. Down a mountain or along the sea, on
   tarmac, gravel or a bit of both.
 - **27 countries**, each with its own seasons, landscape, signs, side of the road, and animals with no road sense. Take on
-  the monsoon in India, black ice in Sweden, blown sand in Egypt or kangaroos in Australia.
+  the monsoon in India, black ice in Sweden, blown sand in Egypt or dodge kangaroos in Australia.
 - **Cars that behave like cars.** Weight shifts, tyres heat up and wear out, brakes fade, puddles float you off the line.
-  Drift because it is fast, or because people are watching.
-- **32 invented cars** inspired by Japan, Europe and America. Tune them, paint them, try not to wrap them round a tree.
+- **32 invented cars** inspired by the classic Japanese, European and American manufacturers. Tune them, paint them, try not to wrap them round a tree.
 - **A career with teeth.** Race, bet, practise, scout the road ahead, or stay in bed with cracked ribs. Money, injuries and
-  damage all carry over. Lose your car without the cash for another and it is over.
-- **A reputation you earn.** Clean drivers get invited. Drifters draw crowds. Hit somebody and they will be looking for you.
-- **More than one way to win:** straight races, drift contests, rally stages and regularity rallies.
+  damage all carry over. Lose your car without the cash for another and it is game over.
+- **A reputation you earn.** Clean drivers get invited. Drifters draw crowds. Hit somebody and they will be looking for revenge in the next race.
+- **More than one way to win:** Touge downhill and uphill races, drift contests, rally stages and regularity rallies.
 - **Ten languages:** English, French, German, Spanish, Italian, Brazilian Portuguese, Russian, Japanese, Korean and Simplified Chinese.
-- **Replays worth watching**, with trackside, circling and free cameras, slow motion, and a button to save the picture.
+- **Replays worth watching**, with trackside, circling and free cameras, slow motion, and a button to save the picture. Watch youtself barrel over the cliff with style.
 
 |  |  |
 |---|---|

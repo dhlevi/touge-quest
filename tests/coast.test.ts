@@ -49,7 +49,7 @@ describe('coast roads', () => {
     expect(home).toBeGreaterThanOrEqual(8);
   });
 
-  it('swallows a car that goes over the edge, without always writing it off', () => {
+  it('swallows a car that goes over the edge, and never gives it back', () => {
     let sunk = 0, lost = 0;
     for (const seed of seeds) {
       const race = new Race(config(seed, { entries: [{ carId: 'suzume', tyre: 'street' }] })), { track } = race, { car } = race.entries[0];
@@ -67,7 +67,7 @@ describe('coast roads', () => {
       expect(car.y).toBeGreaterThan(-9);
     }
     expect(sunk).toBeGreaterThan(4);
-    expect(lost).toBeLessThan(sunk);
+    expect(lost).toBe(sunk);
   });
 });
 

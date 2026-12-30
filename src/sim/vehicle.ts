@@ -171,8 +171,8 @@ export class Vehicle {
   }
   /** Out of the race: off the mountain, or too broken to drive on. */
   get wrecked() { return this.tumble !== null || this.totalDamage >= 1; }
-  /** Not worth repairing. Leaving the road doesn't do that by itself; what it hits on the way down might. */
-  get beyondRepair() { return this.totalDamage >= (this.tumble ? BEYOND_REPAIR : 1); }
+  /** Not worth repairing. Leaving the road doesn't do that by itself; what it hits on the way down might, and the sea always does. */
+  get beyondRepair() { return !!this.tumble?.sunk || this.totalDamage >= (this.tumble ? BEYOND_REPAIR : 1); }
   get totalDamage() {
     const d = this.damage;
     return clamp01(Math.max(d.front, d.rear, d.left, d.right) * 0.75 + (d.front + d.rear + d.left + d.right) * 0.12);

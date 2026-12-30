@@ -28,7 +28,7 @@ const ice = (s: CarSpec) => s.power === 'ICE';
 export const UPGRADES: Upgrade[] = [
   { id: 'engine', name: 'Engine', levels: ['Remap: 8% more torque', 'Bigger turbo or cams: 18% more', 'Full rebuild: 30% more'], share: [0.08, 0.18, 0.34], floor: [350, 900, 2000], days: [1, 2, 4],
     apply: (s, l) => torque(s, at(l, [1.08, 1.18, 1.3])) },
-  { id: 'exhaust', name: 'Exhaust', levels: ['Sports system: 3% more torque', 'Straight through: 6% more, 15 kg lighter'], share: [0.04, 0.08], floor: [180, 400], days: [1, 1], allowed: ice,
+  { id: 'exhaust', name: 'Exhaust', levels: ['Sports system: 3% more torque', 'Straight through: 6% more, {weight} lighter'], share: [0.04, 0.08], floor: [180, 400], days: [1, 1], allowed: ice,
     apply: (s, l) => { torque(s, at(l, [1.03, 1.06])); s.mass -= at(l, [5, 15]); } },
   { id: 'brakes', name: 'Brakes', levels: ['Pads and fluid: resist fade longer', 'Big discs: stop harder, stay cool'], share: [0.05, 0.12], floor: [200, 600], days: [1, 1],
     apply: (s, l) => { s.brakeMass = (s.brakeMass ?? 1) * at(l, [1.3, 1.75]); s.brakeTorque *= at(l, [1.03, 1.08]); } },

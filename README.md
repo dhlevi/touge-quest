@@ -29,7 +29,7 @@ Touge Quest is a run based, top-down street racing game, with some "roguelite" e
 - **A reputation you earn.** Clean drivers get invited. Drifters draw crowds. Hit somebody and they will be looking for revenge in the next race.
 - **More than one way to win:** Touge downhill and uphill races, drift contests, rally stages and regularity rallies.
 - **Ten languages:** English, French, German, Spanish, Italian, Brazilian Portuguese, Russian, Japanese, Korean and Simplified Chinese.
-- **Replays worth watching**, with trackside, circling and free cameras, slow motion, and a button to save the picture. Watch youtself barrel over the cliff with style.
+- **Replays worth watching**, with trackside, circling and free cameras, slow motion, and a button to save the picture. Watch yourself barrel over the cliff with style.
 
 |  |  |
 |---|---|

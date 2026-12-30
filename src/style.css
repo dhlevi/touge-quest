@@ -365,6 +365,10 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 .touch .steps button { min-height: 40px; }
 @media (max-width: 620px) { .tuning > div { grid-template-columns: 1fr 1fr; } .tuning > div > span { grid-column: 1 / -1; } }
 
+.unit-row { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.title .unit-row button { width: auto; padding: 5px 11px; font-size: 16px; }
+.title .unit-row button[aria-pressed='true'] { background: var(--text); color: var(--ink); }
+
 /* Touch. <html> has .touch while a finger is what was last used. */
 html, body { overscroll-behavior: none; }
 body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }

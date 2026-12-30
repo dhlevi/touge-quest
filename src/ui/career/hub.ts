@@ -78,7 +78,7 @@ export class Hub {
   }
   private place(v: Venue) {
     const p = this.c.s.region.passes[v.pass];
-    return join(p.name, t(v.direction === 'downhill' ? '{km} km downhill' : '{km} km uphill', { km: num(p.length / 1000, 1) }), { day: t('day|when'), dusk: t('dusk|when'), night: t('night|when') }[v.time], p.coast && t('by the sea'), p.road === 'gravel' ? t('gravel|road') : p.road === 'mixed' && t('part gravel|road'));
+    return join(p.name, t(v.direction === 'downhill' ? '{length} downhill' : '{length} uphill', { length: `${(p.length / 1000).toFixed(1)} km` }), { day: t('day|when'), dusk: t('dusk|when'), night: t('night|when') }[v.time], p.coast && t('by the sea'), p.road === 'gravel' ? t('gravel|road') : p.road === 'mixed' && t('part gravel|road'));
   }
   /** What they think of you, if they think anything. */
   private feeling(r: Racer) {
@@ -155,7 +155,7 @@ export class Hub {
 
   private safety(run: SafetyRun) {
     const why = this.c.grounded();
-    return h('section', { class: 'card' }, h('h2', {}, t('Safety touge')), h('p', {}, t('{place}. Hold an average of {speed} through the traffic. Not faster, not slower. Points for every 100 m, lost for every incident.', { place: this.place(run), speed: speedText(this.c.country, run.target) })),
+    return h('section', { class: 'card' }, h('h2', {}, t('Safety touge')), h('p', {}, t('{place}. Hold an average of {speed} through the traffic. Not faster, not slower. Points for every {step}, lost for every incident.', { place: this.place(run), speed: speedText(this.c.country, run.target), step: '100 m' })),
       h('p', { class: 'terms' }, h('span', {}, `${t('Gold')} `, h('b', {}, money(run.pay[0]))), h('span', {}, `${t('Silver')} `, h('b', {}, money(run.pay[1]))), h('span', {}, `${t('Bronze')} `, h('b', {}, money(run.pay[2]))), h('span', {}, h('b', {}, `+${run.rep[0]}`), ` ${t('reputation')}`)),
       h('button', { type: 'button', disabled: !!why, 'data-key': 'safety', onclick: () => this.act.go({ kind: 'safety', run }, false) }, why ?? t('Take part')));
   }
@@ -198,7 +198,7 @@ export class Hub {
     out.push(h('h3', {}, t('Upgrades')), h('div', { class: 'rows' }, ...UPGRADES.filter((u) => !u.allowed || u.allowed(spec)).map((u) => {
       const have = car.upgrades[u.id] ?? 0, next = u.levels[have], cost = next ? upgradeCost(car.carId, u, have + 1) : 0;
       return h('div', {}, h('b', {}, t(u.name), ' ', h('i', { class: 'pips', 'aria-label': t('Level {n} of {all}', { n: have, all: u.levels.length }) }, '●'.repeat(have) + '○'.repeat(u.levels.length - have))),
-        h('span', {}, next ? t(next) : t('Nothing left to add')), next ? this.buy(join(money(cost), days(u.days[have])), cost, () => c.upgrade(car, u.id), `up-${u.id}`, busy) : null);
+        h('span', {}, next ? t(next, { weight: '15 kg' }) : t('Nothing left to add')), next ? this.buy(join(money(cost), days(u.days[have])), cost, () => c.upgrade(car, u.id), `up-${u.id}`, busy) : null);
     })));
     out.push(h('h3', {}, t('Setup')), h('p', {}, t('Change your setup to adjust vehicle behaviour')), h('div', { class: 'tuning' }, ...TUNING.map((a) => this.adjust(car, a, busy))));
     out.push(h('h3', {}, t('Paint')), paintShop(car.paint, carById(car.carId).color, (p) => this.try(() => { if (p) car.paint = p; else delete car.paint; }, true), busy));
@@ -242,16 +242,16 @@ export class Hub {
         const { track } = c.line({ pass: i, direction: 'downhill', time: 'night' }), { d, at } = routePath(track, 70, 110, 5), mist = fogPaths(track, fogOn(track, c.conditions('night')), at);
         const best = (dir: string) => s.records[recordKey(p.seed, dir)];
         return h('div', {}, svg(`<svg viewBox="0 0 70 110" aria-hidden="true">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/>${loosePaths(track, at)}</svg>`), h('b', {}, p.name),
-          h('span', {}, t('{km} km, {n} hairpins', { km: num(p.length / 1000, 1), n: track.corners.filter((k) => k.kind === 'hairpin').length })), p.road && p.road !== 'tarmac' && h('span', {}, t(ROAD_NAME[p.road])), p.coast && h('span', {}, t('By the sea')), c.heat(i) > 0 && h('span', { class: 'law' }, c.heat(i) > 1 ? t('Police waiting') : t('Police watching')), h('span', {}, t('Down {time}', { time: best('downhill') ? formatTime(best('downhill')) : '-' })), h('span', {}, t('Up {time}', { time: best('uphill') ? formatTime(best('uphill')) : '-' })));
+          h('span', {}, t('{length}, {n} hairpins', { length: `${(p.length / 1000).toFixed(1)} km`, n: track.corners.filter((k) => k.kind === 'hairpin').length })), p.road && p.road !== 'tarmac' && h('span', {}, t(ROAD_NAME[p.road])), p.coast && h('span', {}, t('By the sea')), c.heat(i) > 0 && h('span', { class: 'law' }, c.heat(i) > 1 ? t('Police waiting') : t('Police watching')), h('span', {}, t('Down {time}', { time: best('downhill') ? formatTime(best('downhill')) : '-' })), h('span', {}, t('Up {time}', { time: best('uphill') ? formatTime(best('uphill')) : '-' })));
       })),
-      h('h2', {}, t('Drivers')), h('p', {}, t('The bar is how good you reckon they are. Race or watch them to narrow it down.')),
+      h('h2', {}, t('Drivers')), h('p', {}, t('The bar indicates how much you know of their skill. Race or watch them to learn more')),
       h('ul', { class: 'who roster' }, ...[s.region.pro, ...[...s.region.racers].sort((a, b) => b.reputed - a.reputed)].map((r) => {
         const li = this.who(r);
         li.append(h('small', {}, join(t('{n} wins from {all}', { n: r.wins, all: r.starts }), r.outUntil > s.day && t('out hurt'))));
         return li;
       })),
       h('h2', {}, t('How you drive')), h('div', { class: 'names' }, ...NAMES().map(([key, name, how, what]) => { const f = c.fame(), on = f?.name === name; return h('div', { class: on ? 'on' : '' }, h('b', {}, t(name)), nameBar(s.style[key] * (key === 'dirty' ? 1.5 : 1)), h('span', {}, on ? what : how)); })),
-      h('p', {}, `${t('The strongest is what you are known as, and it fades if you stop.')} ${s.rewinds < B.MAX_REWINDS ? t('{n} more drift points for a rewind.', { n: num(B.DRIFT_PER_REWIND - s.drift) }) : t('You can’t carry any more rewinds.')}`),
+      h('p', {}, `${t('Your reputation as a driver. ')} ${s.rewinds < B.MAX_REWINDS ? t('{n} more drift points for a rewind.', { n: num(B.DRIFT_PER_REWIND - s.drift) }) : t('You can’t carry any more rewinds.')}`),
       h('h2', {}, t('Diary')), h('ul', { class: 'diary' }, ...s.diary.map((d) => h('li', {}, h('span', {}, t('Day {n}', { n: d.day })), t(d.text, d.vars)))),
       h('h2', {}, t('Driving options')), this.act.options(),
     ];
@@ -262,7 +262,7 @@ const NAMES = () => [
   ['clean', 'Gentleman', t('Finish without touching anything'), t('Invitations: no stake, good company, fat purses')],
   ['drift', 'Drifter', t('Drift for most of a race'), t('Bigger crowds, bigger tips, bigger purses')],
   ['fast', 'Rocket', t('Beat the time your car should do'), t('Challengers put up more money')],
-  ['dirty', 'Menace', t('Drive into people'), t('Calm drivers get out of your way. Hot ones come looking for you')],
+  ['dirty', 'Menace', t('Drive into people'), t('Calm drivers get out of your way, aggressive ones come looking for you')],
 ] as const;
 const nameBar = (n: number) => h('i', { class: 'fame', role: 'img', 'aria-label': t('Level {n} of {all}', { n: B.NAME_LEVELS.filter((x) => n >= x).length, all: 3 }), style: `--n:${Math.min(100, (n / B.NAME_LEVELS[2]) * 100)}%` });
 const LINE_NOTE = () => ({ off: t('line unknown'), shape: t('corners known'), corners: t('braking known'), on: t('whole line known') });
@@ -272,10 +272,10 @@ const TYRE_WORD = (): Record<TyreId, string> => ({ street: t('street|tyres'), se
 function skillBar(lo: number, hi: number, seen: number) {
   return h('i', { class: 'skill', role: 'img', 'aria-label': t('Skill between {lo} and {hi} out of 100, seen {n} times', { lo: Math.round(lo * 100), hi: Math.round(hi * 100), n: seen }), style: `--lo:${lo * 100}%;--hi:${hi * 100}%` });
 }
-const describe = (s: CarSpec) => `${t('Class {c}', { c: carClass(s) })}${t('. ')}${join(measure(`${peakPower(s)} PS`), measure(`${num(s.mass)} kg`), `${s.power === 'EV' ? `${t('electric')} ` : ''}${s.drivetrain}`, String(s.year))}`;
+const describe = (s: CarSpec) => `${t('Class {c}', { c: carClass(s) })}${t('. ')}${join(measure(`${peakPower(s)} PS`), measure(`${Math.round(s.mass)} kg`), `${s.power === 'EV' ? `${t('electric')} ` : ''}${s.drivetrain}`, String(s.year))}`;
 function statList(s: CarSpec, car: OwnedCar) {
   const base = carById(car.carId), row = (k: string, v: string, was: string) => [h('dt', {}, k), h('dd', {}, v, v !== was && h('small', {}, t('was {x}', { x: was })))];
-  return h('dl', { class: 'stats' }, ...row(t('Class'), carClass(s), carClass(base)), ...row(t('Power'), measure(`${peakPower(s)} PS`), measure(`${peakPower(base)} PS`)), ...row(t('Weight'), measure(`${num(s.mass)} kg`), measure(`${num(base.mass)} kg`)), ...row(t('Body roll'), t('{n}° per g', { n: num(s.rollPerG, 1) }), t('{n}° per g', { n: num(base.rollPerG, 1) })), ...row(t('Drive'), s.drivetrain, s.drivetrain));
+  return h('dl', { class: 'stats' }, ...row(t('Class'), carClass(s), carClass(base)), ...row(t('Power'), measure(`${peakPower(s)} PS`), measure(`${peakPower(base)} PS`)), ...row(t('Weight'), measure(`${Math.round(s.mass)} kg`), measure(`${Math.round(base.mass)} kg`)), ...row(t('Body roll'), t('{n}° per g', { n: num(s.rollPerG, 1) }), t('{n}° per g', { n: num(base.rollPerG, 1) })), ...row(t('Drive'), s.drivetrain, s.drivetrain));
 }
 function carButton(s: CarSpec, state: string, on: boolean, f: () => void, key: string, color = s.color) {
   return h('button', { type: 'button', class: 'car', 'aria-pressed': on, 'data-key': key, style: `--paint:${hex(color)}`, onclick: f }, h('b', {}, s.name), h('span', {}, `${t('Class {c}', { c: carClass(s) })} ${s.drivetrain}`), h('span', {}, state));

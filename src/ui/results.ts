@@ -1,4 +1,5 @@
-import { speedIn, speedText, speedUnit } from '../sim/country';
+import { speedText } from '../sim/country';
+import { speedIn, speedUnit } from '../units';
 import type { Entry, Race, RaceMode } from '../sim/race';
 import { RECOVERY_PENALTY } from '../sim/race';
 import { measure, num, t } from '../text';

@@ -29,7 +29,8 @@ import { Race, regularityTarget, SIM_DT, simulate, type RaceConfig } from './sim
 import { ending, Hub, newCareer, reportCard } from './ui/career/hub';
 import { h } from './ui/dom';
 import { Hud } from './ui/hud';
-import { DEFAULT_SETUP, drivingOptions, Menu, steeringChoice, type Setup } from './ui/menu';
+import { DEFAULT_SETUP, drivingOptions, Menu, steeringChoice, unitChoices, type Setup } from './ui/menu';
+import { useUnits } from './units';
 import { TouchPad } from './ui/touch';
 import { averages, results, scoreText, whose } from './ui/results';
 
@@ -88,6 +89,9 @@ class Game {
 
   constructor() {
     this.setup = { ...DEFAULT_SETUP, ...read<Partial<Setup>>(STORE) };
+    // English speakers mostly count horses in hp, everyone else in PS, ch or CV.
+    if (!read<Partial<Setup>>(STORE)?.power) this.setup.power = language() === 'en' ? 'hp' : 'ps';
+    useUnits(this.setup);
     this.menu = this.quickMenu();
     const cam = read<{ mode?: CameraMode; zoom?: number; tilt?: number }>(CAMERA);
     if (cam) { if (cam.mode && CAMERA_MODES.includes(cam.mode)) this.view.mode = cam.mode; this.view.tune.zoom = clamp(Number(cam.zoom) || 1, 0.5, 1.7); this.view.tune.tilt = clamp(Number(cam.tilt) || 0, -0.5, 0.6); }
@@ -232,7 +236,7 @@ class Game {
       h('button', { class: going ? '' : 'go', type: 'button', 'data-key': 'new', onclick: () => this.setUpCareer() }, t('New career'), going ? h('small', {}, t('Replaces the one above')) : ''),
       h('button', { type: 'button', 'data-key': 'quick', onclick: () => this.garage() }, t('Quick race'), h('small', {}, t('Any car, any road, any weather'))),
       h('button', { type: 'button', 'data-key': 'keys', onclick: () => openKeys(() => {}) }, t('Controls')),
-      canFill() && h('button', { type: 'button', class: 'touch-only', 'data-key': 'fill', onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}) }, t('Full screen')), this.languages()));
+      canFill() && h('button', { type: 'button', class: 'touch-only', 'data-key': 'fill', onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}) }, t('Full screen')), this.languages(), this.unitRow()));
     this.setScene('quick', this.quickConfig());
   }
 
@@ -247,6 +251,15 @@ class Game {
       this.ui.querySelector<HTMLElement>('.languages select')?.focus();
     } }, ...(Object.keys(LANGUAGES) as Lang[]).map((l) => h('option', { value: l, lang: l, selected: l === language() }, LANGUAGES[l])));
     return h('label', { class: 'languages' }, h('span', { 'aria-hidden': 'true' }, '文A'), pick);
+  }
+  /** The same choices as in the driving options, where they are easy to find. */
+  private unitRow(): HTMLElement {
+    const el = h('div', { class: 'unit-row' }, ...unitChoices(this.setup, (p) => {
+      const key = (document.activeElement as HTMLElement | null)?.dataset.key;
+      Object.assign(this.setup, p); write(STORE, this.setup); el.replaceWith(this.unitRow());
+      if (key) this.ui.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus();
+    }));
+    return el;
   }
   private quickMenu() { return new Menu(this.setup, () => this.changed(), () => this.start(), () => this.title()); }
 
@@ -286,7 +299,7 @@ class Game {
     const hub = new Hub(c, {
       go: (a, instant) => this.goOut(a, instant), changed: () => write(CAREER, c.s), leave: () => this.title(),
       showCar: () => { if (c.s.over) this.hub(); else this.careerScene(); },
-      options: () => drivingOptions(this.setup, () => write(STORE, this.setup)),
+      options: () => drivingOptions(this.setup, () => { write(STORE, this.setup); hub.build(); }),
     });
     this.show(hub.el);
   }

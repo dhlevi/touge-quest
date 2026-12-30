@@ -53,7 +53,7 @@ function keysInUse(): Set<string> {
   for (const m of menu.matchAll(/(?:race|drift|rally|regularity|timed|chase|battle): '([^']+)'/g)) keys.add(m[1]);
   for (const m of read('src/render/view.ts').match(/CAMERA_NAME[^{]*\{([^}]*)\}/)![1].matchAll(/'([^']+)'/g)) keys.add(m[1]);
   for (const [name] of Object.values(ACTIONS)) keys.add(name);
-  for (const k of ['Space', 'Shift', 'Right Shift', 'Ctrl', 'Right Ctrl', 'Esc', 'Drove the wrong way', 'Pulled over by the police', 'Held by the police', 'Rewound', 'Factory colour', 'km/h', 'mph', 'kg', 'PS', 'm']) keys.add(k);
+  for (const k of ['Space', 'Shift', 'Right Shift', 'Ctrl', 'Right Ctrl', 'Esc', 'Drove the wrong way', 'Pulled over by the police', 'Held by the police', 'Rewound', 'Factory colour', 'km/h', 'mph', 'kg', 'PS', 'hp', 'm', 'km', 'mi', 'ft', 'lb']) keys.add(k);
   for (const c of CARS) keys.add(c.blurb);
   for (const c of Object.values(COUNTRIES)) for (const k of [c.name, c.continent, c.blurb, ...c.year.map((q) => q.name)]) keys.add(k);
   for (const x of Object.values(TYRES)) keys.add(x.name === 'Snow' || x.name === 'Gravel' ? `${x.name}|tyre` : x.name);
@@ -111,7 +111,7 @@ describe('translations', () => {
   it('writes units the local way, and leaves names alone', async () => {
     await setLanguage('ru');
     expect(measure('100 km/h')).toBe('100 км/ч');
-    expect(measure(`${num(1060)} kg`)).toBe(`${num(1060)} кг`);
+    expect(measure('1060 kg')).toBe(`${num(1060)} кг`);
     expect(measure('Sam')).toBe('Sam');
     expect(t('Speed trap: {speed}', { speed: '100 km/h' })).toBe('Радар: 100 км/ч');
     expect(t('Average, {unit}', { unit: 'km/h' })).toBe('Средняя, км/ч');

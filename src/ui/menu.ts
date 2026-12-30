@@ -10,9 +10,10 @@ import type { LineMode } from '../sim/guide';
 import type { Gearbox } from '../sim/vehicle';
 import type { Direction, Track } from '../sim/track';
 import { label } from '../keys';
-import { measure, num, t } from '../text';
+import { measure, t } from '../text';
 import { h, svg } from './dom';
 import type { Steering } from './touch';
+import { useUnits, type Power, type Units } from '../units';
 import { openKeys } from './keyPanel';
 import { COUNTRIES, countryOf, ROAD_NAME, type CountryId, type RoadKind } from '../sim/country';
 import { fogPaths, loosePaths, routePath } from './hud';
@@ -32,12 +33,16 @@ export interface Setup {
   driftAssist: 'on' | 'off';
   racingLine: LineMode;
   speedFx: 'full' | 'subtle' | 'off';
+  units: Units;
+  /** Engine power in metric or mechanical horses. */
+  power: Power;
 }
 export const DEFAULT_SETUP: Setup = {
   seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none', country: 'japan', road: 'tarmac', coast: false, hazards: 'off',
   carId: 'tanuki', tyre: 'street', paint: null, format: 'race', rival: 'regular', rivalCar: 'suzume', start: 'front', mode: 'drive', gearbox: 'auto', steering: 'slide', driftAssist: 'on', racingLine: 'off',
   // Blur and shake can make people ill, so respect the system setting.
   speedFx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full',
+  units: 'auto', power: 'ps',
 };
 
 const WORDS = ['akagi', 'momiji', 'tengu', 'kumo', 'inoshishi', 'ramen', 'hotaru', 'arashi', 'yokai', 'mikan', 'suzuki', 'tofu', 'kappa', 'shinrin', 'raiu', 'kogarashi'];
@@ -64,6 +69,14 @@ export function steeringChoice(s: Setup, set: (p: Partial<Setup>) => void) {
   el.classList.add('touch-only');
   return el;
 }
+/** What things are measured in. Takes effect before anything is redrawn. */
+export function unitChoices(s: Setup, change: (p: Partial<Setup>) => void) {
+  const set = (p: Partial<Setup>) => { useUnits({ ...s, ...p }); change(p); };
+  return [
+    choice(s, set, 'units', 'Units', [['auto', 'As the country'], ['metric', 'Metric'], ['imperial', 'Imperial']]),
+    choice(s, set, 'power', 'Engine power', [['ps', 'PS'], ['hp', 'hp']]),
+  ];
+}
 function drivingChoices(s: Setup, set: (p: Partial<Setup>) => void) {
   return [
     steeringChoice(s, set),
@@ -71,6 +84,7 @@ function drivingChoices(s: Setup, set: (p: Partial<Setup>) => void) {
     choice(s, set, 'driftAssist', 'Drift assist', [['on', 'On'], ['off', 'Off']]),
     choice(s, set, 'racingLine', 'Racing line', [['on', 'Full'], ['corners', 'Corners only'], ['off', 'Off']]),
     choice(s, set, 'speedFx', 'Speed effects', [['full', 'Full'], ['subtle', 'Subtle'], ['off', 'Off']]),
+    ...unitChoices(s, set),
   ];
 }
 const keyHelp = (g: Gearbox): HTMLElement => {
@@ -155,7 +169,7 @@ export class Menu {
         h('section', {},
           h('h2', {}, t('Car')),
           ...(Object.keys(ORIGIN_NAME) as Origin[]).flatMap((from) => [h('h3', { class: 'origin' }, t(ORIGIN_NAME[from])), h('div', { class: 'cars', role: 'group', 'aria-label': t(ORIGIN_NAME[from]) }, ...CARS.filter((c) => (c.origin ?? 'japan') === from).map((c) => h('button', { type: 'button', class: 'car', 'data-key': `car-${c.id}`, 'aria-pressed': c.id === s.carId, style: `--paint:${hex(c.id === s.carId && s.paint ? s.paint.color : c.color)}`, onclick: () => this.set({ carId: c.id, ...(s.paint?.color === car.color && { paint: null }) }) },
-            h('b', {}, c.name), h('span', {}, `${c.engine === 'mid' ? t('Mid-engine') : t('Front-engine')} ${c.drivetrain}`), h('span', {}, `${measure(`${peakPower(c)} PS`)}${t(', ')}${measure(`${num(c.mass)} kg`)}`))))]),
+            h('b', {}, c.name), h('span', {}, `${c.engine === 'mid' ? t('Mid-engine') : t('Front-engine')} ${c.drivetrain}`), h('span', {}, `${measure(`${peakPower(c)} PS`)}${t(', ')}${measure(`${Math.round(c.mass)} kg`)}`))))]),
           h('p', { class: 'blurb' }, t(car.blurb)),
           paintShop(s.paint ?? undefined, car.color, (p) => this.set({ paint: p ?? null })),
           h('div', { class: 'row' },

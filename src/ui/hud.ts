@@ -3,7 +3,7 @@ import { FADE_START, type Vehicle } from '../sim/vehicle';
 import { AWAY, CAUGHT, type Entry, type Race } from '../sim/race';
 import type { FogBank } from '../sim/fog';
 import type { Corner, Track } from '../sim/track';
-import { speedIn, speedText, speedUnit } from '../sim/country';
+import { degrees, speedIn, speedUnit } from '../units';
 import { LOOK_TIME, siteName } from '../sim/hazards';
 import { label, touching } from '../keys';
 import { measure, num, t } from '../text';
@@ -147,8 +147,8 @@ export class Hud {
       this.q.get(`b${i}`)!.style.fill = heatColor(w.brakeTemp, 20, 200, 560);
     });
     const tyreT = v.wheels.reduce((a, w) => a + w.temp, 0) / 4, brakeT = Math.max(...v.wheels.map((w) => w.brakeTemp));
-    this.text('tyreT', `${Math.round(tyreT)}°`);
-    this.text('brakeT', `${Math.round(brakeT / 5) * 5}°`);
+    this.text('tyreT', `${Math.round(degrees(tyreT))}°`);
+    this.text('brakeT', `${Math.round(degrees(brakeT) / 5) * 5}°`);
     this.q.get('tyreT')!.style.fill = heatColor(tyreT, 5, v.tyre.optimalTemp, v.tyre.optimalTemp + 70);
     this.q.get('brakeT')!.style.fill = heatColor(brakeT, -200, 200, 560);
     this.text('warn', race.phase === 'racing' && !v.wrecked && e.finishTime === null ? this.warnings(v).join('  ·  ') : '');
@@ -200,7 +200,7 @@ export class Hud {
 
   private warnings(v: Vehicle): string[] {
     const out: string[] = [], { wheels, tyre } = v, law = this.race.police;
-    if (law && v === this.race.entries[0].car) out.push(`${t('Police {gap} m behind', { gap: Math.max(0, Math.round(v.proj.s - law.s)) })}${this.race.bust > 0.05 ? ` ${'▮'.repeat(Math.ceil(this.race.bust * 5))}${'▯'.repeat(5 - Math.ceil(this.race.bust * 5))}` : ''}`);
+    if (law && v === this.race.entries[0].car) out.push(`${t('Police {gap} behind', { gap: `${Math.max(0, Math.round(v.proj.s - law.s))} m` })}${this.race.bust > 0.05 ? ` ${'▮'.repeat(Math.ceil(this.race.bust * 5))}${'▯'.repeat(5 - Math.ceil(this.race.bust * 5))}` : ''}`);
     if (this.race.fog && this.race.fog.thick(v.y) > 0.5) out.push(this.race.country.dust ? t('Dust') : t('Fog'));
     if (v.nitrous > 0) out.push(t('Nitrous {n} s', { n: num(v.nitrous, 1) }));
     if (v.stalled) out.push(t('Stalled: hold clutch and throttle'));
@@ -224,7 +224,7 @@ export class Hud {
     }
     if (race.mode === 'chase') {
       const lead = race.lead === race.entries.indexOf(e), gap = Math.round(race.breathing);
-      this.text('gap', gap < 0 ? t(lead ? 'They are past you' : 'You are past them') : t(lead ? '{gap} m clear. Hold {near}, or reach {far}' : '{gap} m behind. Stay within {near}', { gap, near: `${CAUGHT} m`, far: `${AWAY} m` }));
+      this.text('gap', gap < 0 ? t(lead ? 'They are past you' : 'You are past them') : t(lead ? '{gap} clear. Hold {near}, or reach {far}' : '{gap} behind. Stay within {near}', { gap: `${gap} m`, near: `${CAUGHT} m`, far: `${AWAY} m` }));
       el.classList.toggle('behind', lead ? gap <= CAUGHT : gap > CAUGHT);
       return;
     }
@@ -243,7 +243,7 @@ export class Hud {
     }
     if (race.mode === 'regularity') {
       const gone = e.car.proj.s - race.track.startS, { country: c } = race;
-      this.text('gap', race.time > 3 ? t('Average {now}, aim for {target}', { now: speedIn(c, gone / (race.time + e.penalty)).toFixed(0), target: speedText(c, race.config.target!) }) : t('Average {target}', { target: speedText(c, race.config.target!) }));
+      this.text('gap', race.time > 3 ? t('Average {now}, aim for {target}', { now: speedIn(c, gone / (race.time + e.penalty)).toFixed(0), target: `${Math.round(speedIn(c, race.config.target!))} ${speedUnit(c)}` }) : t('Average {target}', { target: `${Math.round(speedIn(c, race.config.target!))} ${speedUnit(c)}` }));
       el.classList.remove('behind');
       return;
     }
@@ -258,14 +258,14 @@ export class Hud {
     if (race.entries.length > 2) {
       const order = race.standings(), pos = order.indexOf(e), ahead = order[pos - 1], behind = order[pos + 1], near = ahead ?? behind;
       const dist = Math.abs(near.car.proj.s - e.car.proj.s).toFixed(0), me = e.ai ? `${e.name}: ` : '';
-      this.text('gap', `${me}${near.out || near.finishTime !== null ? t('{pos} of {all}', { pos: pos + 1, all: order.length }) : t(ahead ? '{pos} of {all}, {name} {gap} m ahead' : '{pos} of {all}, {name} {gap} m behind', { pos: pos + 1, all: order.length, name: near.name, gap: dist })}`);
+      this.text('gap', `${me}${near.out || near.finishTime !== null ? t('{pos} of {all}', { pos: pos + 1, all: order.length }) : t(ahead ? '{pos} of {all}, {name} {gap} ahead' : '{pos} of {all}, {name} {gap} behind', { pos: pos + 1, all: order.length, name: near.name, gap: `${dist} m` })}`);
       el.classList.toggle('behind', pos > 0);
       return;
     }
     if (race.entries.length < 2) { this.text('gap', t('{n}% down the road', { n: Math.round(race.progress(e) * 100) })); return; }
     const o = race.entries.find((x) => x !== e)!;
     const lead = e.car.proj.s - o.car.proj.s;
-    this.text('gap', t(o.out ? '{name} is out' : o.finishTime !== null ? '{name} finished' : lead >= 0 ? 'ahead of {name} by {gap} m' : 'behind {name} by {gap} m', { name: o.name, gap: Math.abs(lead).toFixed(0) }));
+    this.text('gap', t(o.out ? '{name} is out' : o.finishTime !== null ? '{name} finished' : lead >= 0 ? 'ahead of {name} by {gap}' : 'behind {name} by {gap}', { name: o.name, gap: `${Math.abs(lead).toFixed(0)} m` }));
     el.classList.toggle('behind', !o.out && lead < 0);
   }
 }

@@ -106,14 +106,14 @@ describe('events in a career', () => {
   it('turn up on some nights, in every form', () => {
     const seen = new Set<string>(); let n = 0;
     nights((c) => { const o = c.offers().filter((x) => x.kind === 'event'); expect(o.length).toBeLessThan(2); if (o[0]) { n++; seen.add(o[0].mode!); if (o[0].mode === 'regularity') expect(o[0].target).toBeGreaterThan(6); } });
-    expect([...seen].sort()).toEqual(['drift', 'rally', 'regularity']);
+    expect([...seen].sort()).toEqual(['battle', 'chase', 'drift', 'rally', 'regularity', 'timed']);
     expect(n).toBeGreaterThan(25); expect(n).toBeLessThan(80);
   });
   it('close the road for a rally, and punish a disqualification', () => {
     let done = 0;
     nights((c) => {
       const o = c.offers().find((x) => x.kind === 'event');
-      if (!o || o.mode === 'drift' || done) return;
+      if (!o || (o.mode !== 'rally' && o.mode !== 'regularity') || done) return;
       done++;
       const cfg = c.configFor({ kind: 'race', offer: o });
       expect(cfg.mode).toBe(o.mode);

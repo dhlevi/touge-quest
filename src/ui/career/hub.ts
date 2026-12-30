@@ -1,7 +1,7 @@
 import * as B from '../../career/balance';
 import { language, measure, num, t } from '../../text';
 import { cash, days, recordKey, type Activity, type Career, type Match, type Offer, type Report, type SafetyRun, STARTERS } from '../../career/career';
-import { damageOf, dealerStock, needsRepair, repairCost, repairDays, specOf, tyreCost, upgradeCost, UPGRADES, valueOf, type OwnedCar } from '../../career/garage';
+import { damageOf, dealerStock, needsRepair, repairCost, repairDays, specOf, canTune, TUNE_STEPS, TUNING, upgradeById, tyreCost, upgradeCost, UPGRADES, valueOf, type OwnedCar } from '../../career/garage';
 import { fogDay, quarterOn, ruleLabel, sensibleTyre, weatherOn, type Racer, type Venue } from '../../career/world';
 import { carById, carClass, peakPower, type CarSpec } from '../../sim/cars';
 import { TYRES, type TyreId } from '../../sim/conditions';
@@ -38,6 +38,7 @@ export class Hub {
   private message = '';
   private bet = { on: 0, amount: 0 };
   private sure: number | null = null;
+  private ally = '';
 
   constructor(private c: Career, private act: HubActions) { this.build(); }
 
@@ -82,8 +83,13 @@ export class Hub {
   /** What they think of you, if they think anything. */
   private feeling(r: Racer) {
     const { c } = this, g = c.grudge(r);
-    const text = c.refuses(r) ? t('Won’t race you') : g >= 3 ? t('Out to get you') : g === 2 ? t('Bears a grudge') : g === 1 ? t('Cross with you') : c.wary(r) ? t('Will give you room') : r.followed ? t('Followed you here') : '';
-    return text ? h('em', { class: g >= 2 ? 'cross' : '' }, text) : null;
+    const text = c.refuses(r) ? t('Won’t race you') : g >= 3 ? t('Out to get you') : g === 2 ? t('Bears a grudge') : g === 1 ? t('Cross with you') : c.wary(r) ? t('Will give you room') : c.bond(r) >= B.BOND.close ? t('Good friend') : c.bond(r) >= B.BOND.ally ? t('Friend') : r.followed ? t('Followed you here') : '';
+    return text ? h('em', { class: g >= 2 ? 'cross' : !g && c.bond(r) ? 'warm' : '' }, text) : null;
+  }
+  /** What the police make of a pass. */
+  private law(v: Pick<Venue, 'pass'>) {
+    const n = this.c.heat(v.pass);
+    return n ? h('p', { class: 'law' }, n > 1 ? t('Police waiting: a patrol car will chase you') : t('Police watching: an extra speed trap')) : null;
   }
   private who(r: Racer) {
     const [lo, hi] = this.c.guess(r), spec = specOf(r);
@@ -107,8 +113,9 @@ export class Hub {
     if (!s.proBeaten) {
       const o = c.proOffer(), why = c.proBlocked(), pro = s.region.pro;
       out.push(h('section', { class: 'card pro' }, h('h2', {}, t('The regional pro: {name}', { name: pro.name })), h('ul', { class: 'who' }, this.who(pro)),
-        h('p', {}, this.place(o)), this.terms(o), h('div', { class: 'actions' }, h('button', { class: why ? '' : 'go', type: 'button', disabled: !!why, onclick: () => this.act.go({ kind: 'race', offer: o }, false) }, why ?? t('Challenge them')), !why && this.spotter(o))));
+        h('p', {}, this.place(o)), this.law(o), this.terms(o), h('div', { class: 'actions' }, h('button', { class: why ? '' : 'go', type: 'button', disabled: !!why, onclick: () => this.act.go({ kind: 'race', offer: o }, false) }, why ?? t('Challenge them')), !why && this.spotter(o))));
     }
+    if (s.news.length) out.push(h('section', { class: 'card news' }, h('h3', {}, t('Word on the street')), h('ul', {}, ...s.news.slice(0, 3).map((n) => h('li', {}, t(n.text, n.vars))))));
     out.push(h('h2', {}, t('Find a race')));
     for (const o of c.offers()) out.push(this.offer(o));
     const safe = c.safety();
@@ -130,11 +137,12 @@ export class Hub {
       h('span', {}, `${t('Win')} `, h('b', {}, money(o.prizes[0]))), n > 2 && o.prizes[1] ? h('span', {}, `${t('2nd place')} `, h('b', {}, money(o.prizes[1]))) : null, h('span', {}, h('b', {}, `+${o.rep[0]}`), ` ${t('reputation')}`));
   }
   private offer(o: Offer) {
-    const why = this.c.blocked(o);
+    const why = this.c.blocked(o), mates = o.friends ?? [], ally = mates.includes(this.ally) ? this.ally : mates[0];
     return h('section', { class: `card ${o.kind}${why ? ' shut' : ''}` },
       h('div', { class: 'card-head' }, h('h3', {}, o.title), o.rule.kind !== 'open' && h('span', { class: 'rule' }, ruleLabel(o.rule))),
-      h('p', {}, this.place(o)), h('ul', { class: 'who' }, ...o.rivals.map((id) => this.who(this.c.racer(id)))), this.terms(o), o.note && h('p', { class: 'small-print' }, o.note),
-      h('div', { class: 'actions' }, h('button', { type: 'button', disabled: !!why, 'data-key': `offer-${o.id}`, onclick: () => this.act.go({ kind: 'race', offer: o }, false) }, why ?? (o.mode ? t('Enter') : t('Race'))), !why && this.spotter(o, o.id)));
+      h('p', {}, this.place(o)), this.law(o), h('ul', { class: 'who' }, ...o.rivals.map((id) => this.who(this.c.racer(id)))), this.terms(o), o.note && h('p', { class: 'small-print' }, o.note), o.chasing !== undefined && h('p', {}, h('b', {}, o.chasing ? t('You follow') : t('You lead'))),
+      mates.length > 0 && h('div', { class: 'ally' }, h('span', {}, t('On your side')), h('div', { class: 'chips', role: 'group', 'aria-label': t('On your side') }, ...mates.map((id) => h('button', { type: 'button', 'aria-pressed': id === ally, 'data-key': `ally-${id}`, onclick: () => { this.ally = id; this.build(); } }, `${this.c.racer(id).name}${t(', ')}${specOf(this.c.racer(id)).name}`)))),
+      h('div', { class: 'actions' }, h('button', { type: 'button', disabled: !!why, 'data-key': `offer-${o.id}`, onclick: () => this.act.go({ kind: 'race', offer: ally ? { ...o, ally } : o }, false) }, why ?? (o.mode ? t('Enter') : t('Race'))), !why && this.spotter(o, o.id)));
   }
 
   /** Go and look at the road first. */
@@ -192,9 +200,18 @@ export class Hub {
       return h('div', {}, h('b', {}, t(u.name), ' ', h('i', { class: 'pips', 'aria-label': t('Level {n} of {all}', { n: have, all: u.levels.length }) }, '●'.repeat(have) + '○'.repeat(u.levels.length - have))),
         h('span', {}, next ? t(next) : t('Nothing left to add')), next ? this.buy(join(money(cost), days(u.days[have])), cost, () => c.upgrade(car, u.id), `up-${u.id}`, busy) : null);
     })));
+    out.push(h('h3', {}, t('Setup')), h('p', {}, t('Change your setup to adjust vehicle behaviour')), h('div', { class: 'tuning' }, ...TUNING.map((a) => this.adjust(car, a, busy))));
     out.push(h('h3', {}, t('Paint')), paintShop(car.paint, carById(car.carId).color, (p) => this.try(() => { if (p) car.paint = p; else delete car.paint; }, true), busy));
     out.push(h('p', { class: 'line' }, h('span', {}, t('A buyer would give you')), h('button', { type: 'button', disabled: busy, 'data-key': 'sell', onclick: () => { if (this.sure === car.uid) this.try(() => c.sell(car), true); else { this.sure = car.uid; this.build(); } } }, this.sure === car.uid ? t('Really sell it?') : join(t('Sell'), money(valueOf(car))))));
     return out;
+  }
+  /** One thing to adjust, or what you would need first. */
+  private adjust(car: OwnedCar, a: (typeof TUNING)[number], busy: boolean) {
+    const part = upgradeById(a.needs.id), now = car.tune?.[a.id] ?? 0, name = t(a.name);
+    if (part.allowed && !part.allowed(specOf(car))) return null;
+    if (!canTune(car, a)) return h('div', { class: 'off' }, h('b', {}, name), h('span', {}, t('Needs {part}, level {n}', { part: `@${part.name}`, n: a.needs.level })));
+    return h('div', {}, h('b', {}, name), h('div', { class: 'steps', role: 'group', 'aria-label': name }, ...Array.from({ length: TUNE_STEPS * 2 + 1 }, (_, i) => i - TUNE_STEPS).map((k) => h('button', { type: 'button', disabled: busy, 'aria-pressed': k === now, 'aria-label': k ? `${k > 0 ? '+' : '−'}${Math.abs(k)}` : '0', 'data-key': `tune-${a.id}-${k}`, onclick: () => this.try(() => this.c.tune(car, a.id, k)) }))),
+      h('span', {}, now < 0 ? t(a.low) : now > 0 ? t(a.high) : t('In the middle')));
   }
   private buy(label: string, cost: number, f: () => void, key: string, off = false) {
     return h('button', { type: 'button', disabled: off || cost > this.c.s.money, 'data-key': key, onclick: () => this.try(f, true) }, label);
@@ -225,7 +242,7 @@ export class Hub {
         const { track } = c.line({ pass: i, direction: 'downhill', time: 'night' }), { d, at } = routePath(track, 70, 110, 5), mist = fogPaths(track, fogOn(track, c.conditions('night')), at);
         const best = (dir: string) => s.records[recordKey(p.seed, dir)];
         return h('div', {}, svg(`<svg viewBox="0 0 70 110" aria-hidden="true">${mist}<path d="${d}" class="route-bg"/><path d="${d}" class="route-fg"/>${loosePaths(track, at)}</svg>`), h('b', {}, p.name),
-          h('span', {}, t('{km} km, {n} hairpins', { km: num(p.length / 1000, 1), n: track.corners.filter((k) => k.kind === 'hairpin').length })), p.road && p.road !== 'tarmac' && h('span', {}, t(ROAD_NAME[p.road])), p.coast && h('span', {}, t('By the sea')), h('span', {}, t('Down {time}', { time: best('downhill') ? formatTime(best('downhill')) : '-' })), h('span', {}, t('Up {time}', { time: best('uphill') ? formatTime(best('uphill')) : '-' })));
+          h('span', {}, t('{km} km, {n} hairpins', { km: num(p.length / 1000, 1), n: track.corners.filter((k) => k.kind === 'hairpin').length })), p.road && p.road !== 'tarmac' && h('span', {}, t(ROAD_NAME[p.road])), p.coast && h('span', {}, t('By the sea')), c.heat(i) > 0 && h('span', { class: 'law' }, c.heat(i) > 1 ? t('Police waiting') : t('Police watching')), h('span', {}, t('Down {time}', { time: best('downhill') ? formatTime(best('downhill')) : '-' })), h('span', {}, t('Up {time}', { time: best('uphill') ? formatTime(best('uphill')) : '-' })));
       })),
       h('h2', {}, t('Drivers')), h('p', {}, t('The bar is how good you reckon they are. Race or watch them to narrow it down.')),
       h('ul', { class: 'who roster' }, ...[s.region.pro, ...[...s.region.racers].sort((a, b) => b.reputed - a.reputed)].map((r) => {

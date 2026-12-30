@@ -22,6 +22,8 @@ export interface SiteConfig {
   side: -1 | 1;
   /** Picks between variants, and jitters details. 0..1. */
   variant: number;
+  /** Police only: they will come after you, taking corners at this share of the grip. */
+  patrol?: number;
 }
 
 const SITE_NAME: Record<Exclude<SiteKind, 'animal'>, string> = {
@@ -82,6 +84,8 @@ export interface Body extends Solid {
   dive: number;
   /** Off the end of the road. */
   gone: boolean;
+  /** Police only: after the player. */
+  chase?: boolean;
 }
 
 export interface Site {
@@ -172,9 +176,23 @@ export class LiveRoad {
   step(dt: number, racers: readonly Solid[]) {
     for (const site of this.sites) for (const b of site.bodies) {
       if (b.gone) continue;
-      if (b.loose) this.slide(b, dt); else if (b.kind === 'cyclist' || b.kind === 'hiker' || b.kind === 'animal') this.person(b, dt, racers); else if (b.cruise) this.drive(b, dt, racers);
+      if (b.loose) this.slide(b, dt); else if (b.kind === 'cyclist' || b.kind === 'hiker' || b.kind === 'animal') this.person(b, dt, racers); else if (b.cruise) this.drive(b, dt, racers); else if (b.kind === 'police' && b.speed > 0 && !b.chase) { b.speed = Math.max(0, b.speed - 5 * dt); b.s += b.speed * dt; this.place(b); }
       if (b.cruise) site.s = b.s;
     }
+  }
+
+  /** A police car in pursuit. Quick, sensible, and never the one to make contact. */
+  chase(b: Body, dt: number, quarry: { s: number; speed: number }, others: readonly { s: number; d: number }[], pace: number, lane: number) {
+    const gap = quarry.s - b.s, hw = this.track.halfWidth[clamp(b.i, 0, this.track.n - 1)] - 1;
+    let want = Math.min(pace, 40);
+    if (gap < 40) want = Math.min(want, Math.max(0, quarry.speed + (gap - 9) * 0.9));
+    // Round anybody who isn't who they are after.
+    for (const o of others) if (o.s - b.s > -5 && o.s - b.s < 12 && Math.abs(o.d - lane) < 1.9) lane = o.d > 0 ? o.d - 2.3 : o.d + 2.3;
+    b.speed += clamp(want - b.speed, -8 * dt, 4.6 * dt);
+    b.s += b.speed * dt;
+    b.d += clamp(clamp(lane, -hw, hw) - b.d, -2.6 * dt, 2.6 * dt) * Math.min(1, b.speed / 6);
+    b.site.s = b.s;
+    this.place(b);
   }
 
   private place(b: Body) {

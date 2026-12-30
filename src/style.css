@@ -342,6 +342,29 @@ kbd { font: inherit; font-weight: 600; color: var(--text); }
 .status dl { flex-shrink: 0; }
 .status dt, .status dd { white-space: nowrap; }
 
+/* Friends, police, news and car setup. */
+.card.team { background: rgb(90 170 110 / .18); }
+.who em.warm { color: #9fd6a8; }
+.law { color: #8fb4ff; font-weight: 600; }
+.news ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.ally { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.ally > span { color: var(--dim); }
+.finishers .mate { color: #9fd6a8; }
+.route .mate { fill: #7fd08c; }
+.tuning { display: grid; gap: 2px; }
+.tuning > div { display: grid; grid-template-columns: 158px 190px 1fr; gap: 12px; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); padding: 3px 0; }
+.tuning span { color: var(--dim); }
+.tuning .off > span { grid-column: 2 / -1; }
+.steps { display: flex; gap: 4px; }
+.steps button { flex: 1; min-height: 28px; padding: 0; background: rgb(238 241 234 / .12); border-radius: 4px; }
+.steps button:nth-child(3) { background: rgb(238 241 234 / .24); }
+.hub .steps button[aria-pressed='true'] { background: var(--sign) !important; }
+.passes .law { color: #8fb4ff; }
+.big.wait { font-size: 46px; }
+.touch .big.wait { font-size: 34px; }
+.touch .steps button { min-height: 40px; }
+@media (max-width: 620px) { .tuning > div { grid-template-columns: 1fr 1fr; } .tuning > div > span { grid-column: 1 / -1; } }
+
 /* Touch. <html> has .touch while a finger is what was last used. */
 html, body { overscroll-behavior: none; }
 body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }

@@ -70,3 +70,25 @@ export const EVENT = { chance: 0.42, stake: 0.5, purse: 0.9 };
 
 /** Spectators and side bets add this share of the stake to the winner's take. */
 export const CROWD = 0.7;
+
+/** Police interest in a pass. Each night of racing adds to it, and it fades a little every day you stay away. */
+export const HEAT = {
+  race: 1.4, /** Per rival after the first. */ rival: 0.15, ticket: 0.8, smash: 0.4, practice: 0.4, max: 6, cools: 0.55,
+  /** From here there is an extra speed trap; from the second, a patrol car that gives chase. */
+  watched: 2, hot: 3.6,
+};
+/** Share of the grip a patrol car uses, by region, and how much more on the hottest roads. */
+export const PATROL = { pace: by([0.8, 0.83, 0.86, 0.89, 0.92]), hotter: 0.05 };
+/** Being pulled over: the fine as a multiple of an ordinary one, and days the car is held. */
+export const BUSTED = { fine: 3, days: 2 };
+export const ESCAPE_REP = by([2, 3, 4, 5, 6]);
+
+/** 0..3, like a grudge, but the other way. From `ally` they will race on your side; from `close` they look out for you, and may follow you to the next region. */
+export const BOND = { max: 3, clean: 0.34, team: 0.5, teamWin: 0.8, ally: 1, close: 2 };
+/** Racing two against two: chance a night once you have a friend, and the prize as a multiple of the stake. */
+export const TEAM = { chance: 0.6, prize: 2.6 };
+
+/** What happens to everybody else, per day. Gentle on purpose: a region that gets quicker while you save up is no fun. */
+export const LIFE = { races: 2, crash: 0.05, learn: 0.001, savings: by([350, 900, 1800, 3400, 5200]), changes: 2, buys: 0.08 };
+/** Days a piece of news stays worth repeating. */
+export const NEWS_DAYS = 6;

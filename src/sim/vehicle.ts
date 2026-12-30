@@ -391,6 +391,7 @@ export class Vehicle {
     let sumX = 0, sumY = 0, sumM = 0;
     const rel = this.yaw - proj.heading, cr = Math.cos(rel), sr = Math.sin(rel);
     const R = spec.wheelRadius;
+    const rough = surface.conditions.weather === 'dry' ? 0 : 0.6, lean = spec.camber ?? 0;
     for (let k = 0; k < 4; k++) {
       const w = wheels[k];
       const front = k < 2;
@@ -407,7 +408,7 @@ export class Vehicle {
       const lift = surface.aquaplaneSpeed(this.tyre, w.water, w.wear);
       w.aquaplane = smoothstep(lift, lift + 9, Math.abs(wx));
       const base = surface.mu(this.tyre, ws, wd, proj.halfWidth) * spec.gripScale
-        * (1 - 0.85 * w.aquaplane) * (1 - 0.22 * smoothstep(0.06, 0.25, w.snow));
+        * (spec.stiff ? 1 + spec.stiff * (0.018 - 0.06 * Math.max(loose, rough)) : 1) * (1 - 0.85 * w.aquaplane) * (1 - 0.22 * smoothstep(0.06, 0.25, w.snow));
       const nominal = (spec.mass * G) / 4;
       const loadSens = clamp(1 - 0.12 * (w.load / nominal - 1), 0.72, 1.12);
       const mu = base * loadSens * Vehicle.tempGrip(this.tyre, w.temp) * (1 - 0.3 * w.wear);
@@ -426,7 +427,7 @@ export class Vehicle {
         const t = smoothstep(1, 4, rho);
         const ex = lerp(nx / rho, slipX / s, t), ey = lerp(ny / rho, slipY / s, t);
         const el = Math.hypot(ex, ey) || 1;
-        fx = (f * ex) / el; fy = (f * ey) / el;
+        fx = ((f * ex) / el) * (1 - 0.05 * lean); fy = ((f * ey) / el) * (1 + 0.035 * lean);
       }
 
       // Wheel spin, implicit in the tyre force so it stays stable at any speed.
@@ -460,7 +461,7 @@ export class Vehicle {
       const work = Math.abs(fx * slipX) + Math.abs(fy * slipY);
       w.temp += (work * dt) / 1050;
       const hot = 1 + 2 * smoothstep(this.tyre.optimalTemp + 15, this.tyre.optimalTemp + 70, w.temp);
-      w.wear = clamp01(w.wear + work * dt * hot * this.tyre.wearRate * 1.1e-7);
+      w.wear = clamp01(w.wear + work * dt * hot * this.tyre.wearRate * (1 + 0.3 * lean) * 1.1e-7);
     }
 
     this.ax = sumX / spec.mass; this.ay = sumY / spec.mass;

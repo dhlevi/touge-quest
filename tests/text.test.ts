@@ -1,5 +1,5 @@
 import { MEDALS } from '../src/career/balance';
-import { stockLot, UPGRADES } from '../src/career/garage';
+import { stockLot, TUNING, UPGRADES } from '../src/career/garage';
 import { injuryFrom } from '../src/career/injury';
 import { Rng } from '../src/sim/rng';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -40,6 +40,9 @@ function keysInUse(): Set<string> {
   calls(read('src/sim/race.ts').replace(/this\.say/g, 'say'), 'say').forEach((k) => keys.add(k));
   calls(read('src/career/career.ts'), 'tr').forEach((k) => keys.add(k));
   calls(read('src/career/career.ts').replace(/(this|c)\.note/g, 'note').replace('note(text: string', ''), 'note').forEach((k) => keys.add(k));
+  for (const m of read('src/sim/race.ts').matchAll(/why = (?:won === cat \? )?'([^']+)'(?: : '([^']+)')?/g)) { keys.add(m[1]); if (m[2]) keys.add(m[2]); }
+  calls(read('src/career/career.ts'), 'tell').forEach((k) => keys.add(k));
+  for (const a of TUNING) for (const k of [a.name, a.low, a.high]) keys.add(k);
   for (const m of read('src/career/career.ts').matchAll(/s\.over = \{ won: \w+, text: '([^']+)'/g)) keys.add(m[1]);
   for (const u of UPGRADES) for (const k of [u.name, `${u.name} work`, ...u.levels]) keys.add(k);
   for (const k of ['Gentleman', 'Menace', 'Drifter', 'Rocket', ...MEDALS.map((m) => m.name)]) keys.add(k);
@@ -47,10 +50,10 @@ function keysInUse(): Set<string> {
   for (let i = 0; i < 300; i++) for (const l of stockLot(new Rng(`${i}`), 2, () => 0)) keys.add(l.note);
   for (const m of menu.matchAll(/choice\((?:s, set, )?'\w+', '([^']+)'/g)) keys.add(m[1]);
   for (const m of menu.matchAll(/\[(?:'[\w-]*'|\d+|true|false|label\([^)]*\)|`[^`]*`|steer), '([^']+)'\]/g)) keys.add(m[1]);
-  for (const m of menu.matchAll(/(?:race|drift|rally|regularity): '([^']+)'/g)) keys.add(m[1]);
+  for (const m of menu.matchAll(/(?:race|drift|rally|regularity|timed|chase|battle): '([^']+)'/g)) keys.add(m[1]);
   for (const m of read('src/render/view.ts').match(/CAMERA_NAME[^{]*\{([^}]*)\}/)![1].matchAll(/'([^']+)'/g)) keys.add(m[1]);
   for (const [name] of Object.values(ACTIONS)) keys.add(name);
-  for (const k of ['Space', 'Shift', 'Right Shift', 'Ctrl', 'Right Ctrl', 'Esc', 'Drove the wrong way', 'Rewound', 'Factory colour', 'km/h', 'mph', 'kg', 'PS', 'm']) keys.add(k);
+  for (const k of ['Space', 'Shift', 'Right Shift', 'Ctrl', 'Right Ctrl', 'Esc', 'Drove the wrong way', 'Pulled over by the police', 'Held by the police', 'Rewound', 'Factory colour', 'km/h', 'mph', 'kg', 'PS', 'm']) keys.add(k);
   for (const c of CARS) keys.add(c.blurb);
   for (const c of Object.values(COUNTRIES)) for (const k of [c.name, c.continent, c.blurb, ...c.year.map((q) => q.name)]) keys.add(k);
   for (const x of Object.values(TYRES)) keys.add(x.name === 'Snow' || x.name === 'Gravel' ? `${x.name}|tyre` : x.name);

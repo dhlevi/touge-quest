@@ -162,5 +162,3 @@ npm run bench    # performance figures, AI times and crash rates: run after touc
 npm run balance  # plays whole careers with a scripted driver, to check the economy
 npm run build    # type-check and bundle to dist/
 ```
-
-Design notes and the roadmap are in [docs/design/overview.md](docs/design/overview.md) and [docs/design/career.md](docs/design/career.md).

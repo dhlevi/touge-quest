@@ -58,7 +58,7 @@ function copy<T>(v: T, seen: Map<object, unknown>, keep: Set<object>): T {
 
 interface Snapshot { step: number; time: number; phase: Race['phase']; entries: unknown[]; sites: unknown; surface: ReturnType<RoadSurface['capture']>; barriers: string[]; rest: Record<string, unknown> }
 /** Race fields that change as it runs, besides the cars and the road. */
-const REST = ['looked', 'notices', 'paper', 'scared', 'late', 'clear'];
+const REST = ['looked', 'notices', 'paper', 'scared', 'late', 'clear', 'verdict', 'passed', 'bust'];
 
 /** Was the player on the road and pointing roughly along it? */
 function settled(s: Snapshot): boolean {

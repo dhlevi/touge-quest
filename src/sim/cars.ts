@@ -59,6 +59,10 @@ export interface CarSpec {
   power: 'ICE' | 'EV';
   /** Bigger brakes soak up more heat. 1 is standard. */
   brakeMass?: number;
+  /** Springs, -1 soft .. 1 stiff. Soft ones keep the tyres on a road that is wet, loose or broken. */
+  stiff?: number;
+  /** Wheels leaned in, -1 little .. 1 a lot: more grip in corners, less in a straight line, and more wear. */
+  camber?: number;
   /** Seconds of nitrous on board. */
   nitrous?: number;
   /** Roll cage and harness: share of a hit the driver is spared, 0..1. */

@@ -12,6 +12,8 @@ export class Audio {
   private squealFilter!: BiquadFilterNode;
   private wind!: GainNode;
   private hiss!: GainNode;
+  private wail!: GainNode;
+  private siren!: OscillatorNode;
   private windFilter!: BiquadFilterNode;
   private noise!: AudioBuffer;
   muted = false;
@@ -43,13 +45,22 @@ export class Audio {
     };
     ({ g: this.squeal, bf: this.squealFilter } = loop('bandpass', 950, 7));
     this.hiss = loop('bandpass', 2400, 0.6).g;
+    this.wail = gain(ctx, 0, this.master);
+    this.siren = ctx.createOscillator();
+    this.siren.type = 'triangle';
+    this.siren.connect(this.wail);
+    this.siren.start();
     ({ g: this.wind, bf: this.windFilter } = loop('lowpass', 420, 0.5));
   }
 
-  update(v: Vehicle | null, loose: boolean) {
+  /** @param police how close a siren is, 0..1 */
+  update(v: Vehicle | null, loose: boolean, police = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, k = 0.03;
-    if (!v) { for (const g of [this.engineGain, this.squeal, this.wind, this.hiss]) g.gain.setTargetAtTime(0, t, 0.08); return; }
+    if (!v) { for (const g of [this.engineGain, this.squeal, this.wind, this.hiss, this.wail]) g.gain.setTargetAtTime(0, t, 0.08); return; }
+    // Two notes, turn and turn about.
+    this.wail.gain.setTargetAtTime(police * police * 0.16, t, 0.1);
+    this.siren.frequency.setTargetAtTime(t % 1.1 < 0.55 ? 760 : 580, t, 0.02);
     const f = Math.max(20, v.rpm / 30), load = v.throttleApplied;
     [1, 0.5, 2.01].forEach((m, i) => this.osc[i].frequency.setTargetAtTime(f * m, t, k));
     this.engineFilter.frequency.setTargetAtTime(320 + f * 5 + load * 1500, t, k);

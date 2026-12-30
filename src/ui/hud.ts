@@ -1,6 +1,6 @@
 import { clamp, clamp01 } from '../sim/math';
 import { FADE_START, type Vehicle } from '../sim/vehicle';
-import type { Entry, Race } from '../sim/race';
+import { AWAY, CAUGHT, type Entry, type Race } from '../sim/race';
 import type { FogBank } from '../sim/fog';
 import type { Corner, Track } from '../sim/track';
 import { speedIn, speedText, speedUnit } from '../sim/country';
@@ -104,14 +104,14 @@ export class Hud {
         svg(`<svg class="tach" viewBox="0 0 200 175"><path class="tach-bg" d="${arc(84, -120, 120)}"/><path class="tach-red" data-id="red"/><path class="tach-fg" data-id="tach" d="${arc(84, -120, 120)}" pathLength="100"/><text x="100" y="104" class="gear" data-id="gear"></text><text x="100" y="140" class="speed" data-id="speed"></text><text x="100" y="157" class="unit">${measure(speedUnit(race.country))}</text></svg>`)));
     this.el.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => this.q.set(e.dataset.id!, e));
     const dots = this.q.get('dots')!;
-    race.entries.forEach((_, i) => dots.insertAdjacentHTML('afterbegin', `<circle r="${i ? 4.5 : 5.5}" class="dot${i} ${i ? 'other' : ''}"/>`));
+    race.entries.forEach((_, i) => dots.insertAdjacentHTML('afterbegin', `<circle r="${i ? 4.5 : 5.5}" class="dot${i} ${i ? (race.entries[i].team !== undefined && race.entries[i].team === race.entries[0].team ? 'mate' : 'other') : ''}"/>`));
   }
 
   private text(id: string, v: string) { const e = this.q.get(id)!; if (e.textContent !== v) e.textContent = v; }
 
   update(focus: number, big: { text: string; tone?: string } | null) {
     const { race } = this, e = race.entries[focus], v = e.car;
-    this.text('clock', formatTime(Math.max(0, e.finishTime ?? race.time + e.penalty)));
+    this.text('clock', formatTime(Math.max(0, e.finishTime !== null && race.mode !== 'chase' ? e.finishTime : race.clock(e) + e.penalty)));
     this.gap(e);
 
     const c = race.phase === 'over' || v.wrecked ? undefined : race.track.nextCorner(v.proj.s);
@@ -132,7 +132,8 @@ export class Hud {
     const chain = Math.round(e.driftChain);
     this.q.get('drift')!.classList.toggle('on', chain > 40);
     this.text('driftPts', String(chain));
-    this.text('driftDeg', `${Math.round(Math.abs(v.driftAngle) * 57.3)}°${race.watched(v.proj.s) ? ` ${t('for the crowd')}` : ''}`);
+    const worth = race.worth(e);
+    this.text('driftDeg', `${Math.round(Math.abs(v.driftAngle) * 57.3)}°${race.mode === 'battle' ? ` ×${num(worth, 1)}` : ''}${race.watched(v.proj.s) ? ` ${t('for the crowd')}` : ''}`);
 
     if (this.redline !== v.spec.redline) {
       this.redline = v.spec.redline;
@@ -181,7 +182,7 @@ export class Hud {
     el.setAttribute('class', `toast ${this.flash ? '' : note?.tone ?? ''}`);
 
     const out: string[] = [];
-    if (race.mode !== 'race' && race.time < 6 && !this.replay) out.push({ drift: t('Most drift points wins'), rally: t('Fastest run wins'), regularity: t('Closest to the average wins') }[race.mode]);
+    if (race.mode !== 'race' && race.time < 6 && !this.replay) out.push({ drift: t('Most drift points wins'), rally: t('Fastest run wins'), regularity: t('Closest to the average wins'), timed: t('Fastest run wins'), battle: race.lead === focus ? t('Lead, and drift') : t('Stay close behind, and drift'), chase: race.lead === focus ? t('Lose them') : t('Do not let them go') }[race.mode]);
     if (race.config.limit) {
       const seeing = race.road.sites.some((x) => { const n = race.looked[x.id] ?? 0; return n > 0 && n < LOOK_TIME && x.s > s - 4; });
       out.push(t('{n} marked', { n: known.length }), t('{n} s of evening left', { n: Math.max(0, Math.ceil(race.config.limit - Math.max(0, race.time))) }), seeing ? t('Something ahead...') : race.clear < 0.35 ? t('Too fast to see much') : '');
@@ -198,7 +199,8 @@ export class Hud {
   private marks = '';
 
   private warnings(v: Vehicle): string[] {
-    const out: string[] = [], { wheels, tyre } = v;
+    const out: string[] = [], { wheels, tyre } = v, law = this.race.police;
+    if (law && v === this.race.entries[0].car) out.push(`${t('Police {gap} m behind', { gap: Math.max(0, Math.round(v.proj.s - law.s)) })}${this.race.bust > 0.05 ? ` ${'▮'.repeat(Math.ceil(this.race.bust * 5))}${'▯'.repeat(5 - Math.ceil(this.race.bust * 5))}` : ''}`);
     if (this.race.fog && this.race.fog.thick(v.y) > 0.5) out.push(this.race.country.dust ? t('Dust') : t('Fog'));
     if (v.nitrous > 0) out.push(t('Nitrous {n} s', { n: num(v.nitrous, 1) }));
     if (v.stalled) out.push(t('Stalled: hold clutch and throttle'));
@@ -214,7 +216,26 @@ export class Hud {
   private gap(e: Entry) {
     const { race } = this;
     const el = this.q.get('gap')!;
-    if (race.mode === 'drift') {
+    const side = race.teams();
+    if (side) {
+      this.text('gap', t('Your side {mine}, them {theirs}', { mine: side.mine, theirs: side.theirs }));
+      el.classList.toggle('behind', !side.won);
+      return;
+    }
+    if (race.mode === 'chase') {
+      const lead = race.lead === race.entries.indexOf(e), gap = Math.round(race.breathing);
+      this.text('gap', gap < 0 ? t(lead ? 'They are past you' : 'You are past them') : t(lead ? '{gap} m clear. Hold {near}, or reach {far}' : '{gap} m behind. Stay within {near}', { gap, near: `${CAUGHT} m`, far: `${AWAY} m` }));
+      el.classList.toggle('behind', lead ? gap <= CAUGHT : gap > CAUGHT);
+      return;
+    }
+    if (race.mode === 'timed') {
+      // The road says nothing about who is quicker when everybody set off at a different time.
+      const best = race.entries.filter((x) => x !== e && x.finishTime !== null).sort((a, b) => a.finishTime! - b.finishTime!)[0];
+      this.text('gap', best ? t('{time} to beat, {name}', { time: formatTime(best.finishTime!), name: best.name }) : t('{n}% down the road', { n: Math.round(race.progress(e) * 100) }));
+      el.classList.toggle('behind', !!best && race.clock(e) + e.penalty > best.finishTime!);
+      return;
+    }
+    if (race.showy) {
       const total = (x: Entry) => Math.round(x.driftScore + x.driftChain), pos = race.standings().indexOf(e), best = race.entries.filter((x) => x !== e && !x.out).sort((a, b) => total(b) - total(a))[0];
       this.text('gap', `${t('{n} points', { n: num(total(e)) })}${best ? `, ${best.name} ${num(total(best))}` : ''}`);
       el.classList.toggle('behind', pos > 0);

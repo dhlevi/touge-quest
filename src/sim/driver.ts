@@ -144,6 +144,8 @@ export class AiDriver {
   showing = false;
   /** Never faster than this, when keeping to a schedule. */
   cap = Infinity;
+  /** Racing in teams: which of the others are on this driver's side. */
+  mates: boolean[] | null = null;
   private flick = 0;
   private readonly dark: number;
   private readonly fog: FogBank | null;
@@ -191,7 +193,7 @@ export class AiDriver {
         laneWant = car.proj.d > o.proj.d ? 1.7 : -1.7;
       }
     }
-    const mood = this.towardPlayer(car, others[0], s, speed);
+    const mood = this.towardPlayer(car, others[0], s, speed) ?? (this.mates && this.forTeam(car, others, s, speed));
     if (mood?.lane !== undefined) laneWant = mood.lane;
     if (mood?.push) block *= 0.45;
     if (laneWant === null) { if (this.lane !== null && Math.abs(this.lane) < 0.1) this.lane = null; else if (this.lane !== null) this.lane *= 1 - dt * 0.8; }
@@ -270,6 +272,20 @@ export class AiDriver {
     c.steer = clamp(dir * (want - angle) * 1.5 + heading * 2.6, -1, 1);
     c.brake = v > target * (0.85 + 0.12) ? 0.35 : 0;
     c.throttle = c.handbrake || c.brake ? 0 : clamp(0.55 + (target * 0.85 - v) * 0.2, car.spec.drivetrain === 'FWD' ? 0 : 0.2, 1);
+  }
+
+  /** Let a team mate through, and get in the way of anyone chasing one. */
+  private forTeam(car: Vehicle, others: readonly Vehicle[], s: number, speed: number): { lane?: number; pace?: number; push?: boolean } | null {
+    let helping = false, foe: Vehicle | null = null;
+    for (let i = 0; i < others.length; i++) {
+      const o = others[i], gap = o.proj.s - s;
+      if (o === car || o.tumble) continue;
+      if (this.mates![i]) {
+        if (gap < 0 && gap > -12 && o.speed > speed - 2) return { lane: (Math.sign(car.proj.d - o.proj.d) || 1) * 2.4, pace: 0.93 };
+        if (gap > 0) helping = true;
+      } else if (gap < -4 && gap > -13 && (!foe || gap > foe.proj.s - s)) foe = o;
+    }
+    return helping && foe ? { lane: foe.proj.d, pace: 0.96 } : null;
   }
 
   /** Old scores. The player is always the first entry. */

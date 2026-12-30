@@ -10,7 +10,7 @@ run is over. Accidents also injure you, and injuries last.
 
 TypeScript, Three.js and Vite, with a hand-written vehicle sim.
 
-- **Three.js instead of a 2D engine.** The view is top-down, but headlights, shadows, body roll, elevation
+- **Three.js instead of a 2D engine.** The view is generally "top-down", but headlights, shadows, body roll, elevation
   and cars falling off cliffs are all 3D problems.
 - **No physics engine.** General rigid-body engines have weak tyre models, and tyres are the whole game.
   The parts we need (planar car, wall and car contacts, one tumbling box) are small.
@@ -43,7 +43,7 @@ src/ui/       Garage, HUD, results, replay player (plain DOM)
 src/main.ts   Game loop and screens
 ```
 
-Rules worth keeping:
+Rules:
 
 1. **`src/sim` never imports from `render` or `ui`.** That is what allows `simulate()` to settle a race
    nobody watched in a fraction of a second.
@@ -79,10 +79,8 @@ with their values, and translated when shown, so a save can change language.
 **Repeatability.** Replays re-run the race from its config and the player's inputs. Any new state that changes during a race
 must live on `Entry`, `Vehicle`, `AiDriver` or a `Site` (all copied automatically), or be added to `REST` in `replay.ts`.
 
-**Known simplifications.** Cars do not hit trees. No camber or road banking. Car-to-car contact is flat,
+**Known simplifications.** Cars do not hit trees. No camber or road banking (yet). Car-to-car contact is flat,
 so cars cannot ride up over each other. In a quick race, injury text and repair costs are only for show.
-
-## Selling speed
 
 From above, speed is easy to miss, so several things work together. Keep them in mind when changing the camera or road.
 
@@ -93,15 +91,3 @@ From above, speed is easy to miss, so several things work together. Keep them in
   camera, so the followed car stays sharp.
 - **Overcommitment.** `GuideLine.danger()` compares speed with the plan for the road ahead and drives the shudder and
   edge darkening.
-
-## Roadmap
-
-- **Stage 0: prototype.** Done.
-- **Stage 1: feel.** Ongoing. Tune as you play.
-- **Stage 2: the career.** Core loop done. See [career.md](career.md).
-- **Stage 3: spotter runs and hazards.** Done, with safety touge, rewinds and replays.
-- **Stage 4: depth.** Police, rivals with memory, tuning, more race formats.
-
-## Open questions
-
-- What carries over between runs, if anything?

@@ -15,11 +15,12 @@ export function injury(e: Entry): string {
 }
 export const repairBill = (e: Entry) => Math.round((e.car.spec.price * Math.pow(e.car.totalDamage, 1.15) * 0.9) / 10) * 10;
 
-export const MODE_NAME: Record<RaceMode, string> = { race: 'Race', drift: 'Drift contest', rally: 'Rally stage', regularity: 'Regularity' };
+export const MODE_NAME: Record<RaceMode, string> = { race: 'Race', drift: 'Drift contest', rally: 'Rally stage', regularity: 'Regularity', timed: 'Timed touge', chase: 'Cat and mouse', battle: 'Drift battle' };
 /** What counted, for one entry. */
 export function scoreText(race: Race, e: Entry): string {
   if (e.finishTime === null) return e.dq ? t('disqualified') : t('out');
-  return race.mode === 'drift' ? t('{n} pts', { n: num(e.driftScore) }) : race.mode === 'regularity' ? t('{n} s off', { n: num(race.off(e), 2) }) : formatTime(e.finishTime);
+  if (race.mode === 'chase') return race.entries[race.verdict ?? 0] === e ? t('won') : t('lost');
+  return race.showy ? t('{n} pts', { n: num(e.driftScore) }) : race.mode === 'regularity' ? t('{n} s off', { n: num(race.off(e), 2) }) : formatTime(e.finishTime);
 }
 
 /** A driver's name, or the word for the player. */
@@ -52,7 +53,7 @@ export function results(race: Race, player: Entry | null, again: () => void, gar
   const card = (e: Entry) => h('div', { class: 'result-card' },
     h('h3', {}, whose(e), h('small', {}, e.car.spec.name)),
     h('dl', {},
-      ...row(t('Time'), e.finishTime !== null ? formatTime(e.finishTime) : e.dq ? t(e.dq) : t('Out after {n}%', { n: Math.round(race.progress(e) * 100) })),
+      ...row(race.mode === 'chase' ? t('Result') : t('Time'), race.mode === 'chase' && !e.dq && race.verdict !== null ? scoreText(race, e) : e.finishTime !== null ? formatTime(e.finishTime) : e.dq ? t(e.dq) : t('Out after {n}%', { n: Math.round(race.progress(e) * 100) })),
       ...row(t('Top speed'), measure(speedText(race.country, e.topSpeed))),
       ...row(t('Drift points'), num(e.driftScore)),
       ...(e.penalty ? row(t('Resets'), `${e.penalty / RECOVERY_PENALTY} (+${e.penalty} s)`) : []),

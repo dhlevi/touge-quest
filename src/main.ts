@@ -315,7 +315,8 @@ class Game {
       seed: s.seed, length: s.length, direction: s.direction, road: s.road, coast: s.coast,
       conditions: { country: s.country, weather: s.weather, time: s.time, season: s.season, ...(s.fog !== 'none' && { fog: s.fog }) }, crowd: 0.35, 
       sites: s.hazards === 'off' || s.format === 'rally' || s.format === 'regularity' ? [] : rollSites(new Rng(`${s.seed}:quick`), s.length, s.hazards === 'some' ? 0.3 : 0.9, { country: countryOf(s.country), road: s.road }),
-      mode: s.format, ...(s.format === 'regularity' && { target: this.quickTarget() }),
+      // Two-car contests need two cars.
+      mode: !rival && (s.format === 'chase' || s.format === 'battle') ? 'race' : s.format, lead: s.start === 'behind' ? 1 : 0, ...(s.format === 'regularity' && { target: this.quickTarget() }),
       entries: [
         { carId: s.carId, tyre: s.tyre, paint: s.paint ?? undefined, driver: s.mode === 'watch' ? { name: 'Local hero', skill: 0.7, aggression: 0.6 } : undefined },
         // Rivals know what the weather is doing.
@@ -449,7 +450,7 @@ class Game {
     this.lineCap = a.kind === 'watch' ? 'off' : cap;
     this.rewindsLeft = c.s.rewinds;
     const finish = (race: Race) => {
-      const extra = race.mode === 'regularity' ? averages(race) : race.entries.length < 2 ? null : h('ol', { class: 'finishers' }, ...race.standings().map((e, i) => h('li', { class: !e.ai ? 'me' : '' }, h('span', {}, e.finishTime !== null ? `${i + 1}` : '-'), h('span', {}, `${whose(e)}, ${e.car.spec.name}`), h('span', {}, scoreText(race, e)))));
+      const extra = race.mode === 'regularity' ? averages(race) : race.entries.length < 2 ? null : h('ol', { class: 'finishers' }, ...race.standings().map((e, i) => h('li', { class: !e.ai ? 'me' : e.team !== undefined && e.team === race.entries[0].team ? 'mate' : '' }, h('span', {}, e.finishTime !== null ? `${i + 1}` : '-'), h('span', {}, `${whose(e)}, ${e.car.spec.name}`), h('span', {}, scoreText(race, e)))));
       const rep = c.finish(outcomeOf(race, a.kind !== 'watch'));
       write(CAREER, c.s);
       this.hintLine(rep);
@@ -525,7 +526,7 @@ class Game {
         this.view.afterStep(SIM_DT);
         // A shift request is an edge: only the first sub-step may see it.
         me.controls.shift = 0;
-        { const { car } = this.race.entries[this.focus]; this.audio.update(car, this.config.conditions.weather === 'snow' || this.race.surface.loose(car.proj.s) > 0.5); }
+        { const { car } = this.race.entries[this.focus]; this.audio.update(car, this.config.conditions.weather === 'snow' || this.race.surface.loose(car.proj.s) > 0.5, this.siren(car)); }
         this.acc -= SIM_DT;
       }
     }
@@ -560,6 +561,9 @@ class Game {
     this.wantReset = false;
   }
 
+  /** How loud the police are from here, 0..1. */
+  private siren(car: { x: number; z: number }) { const b = this.race.police; return b ? clamp(1.1 - Math.hypot(b.x - car.x, b.z - car.z) / 130, 0, 1) : 0; }
+
   /** Three, two, one after a rewind. */
   private countdown() {
     const n = Math.ceil(this.hold);
@@ -574,11 +578,19 @@ class Game {
       const n = Math.ceil(-race.time);
       if (n < this.countShown) { this.countShown = n; this.audio.beep(false); }
       big = { text: String(n) };
-    } else if (race.time < 0.9) {
+    } else if (race.time < 0.9 && !e.startsAt) {
       if (this.countShown > 0) { this.countShown = 0; this.audio.beep(true); }
       big = { text: t('Go'), tone: 'go' };
+    } else if (race.time < e.startsAt + 0.9 && e.startsAt) {
+      const n = Math.ceil(e.startsAt - race.time);
+      if (n > 3) { big = { text: t('Wait for your turn'), tone: 'wait' }; this.countShown = 4; }
+      else {
+        if (n < this.countShown) { this.countShown = Math.max(0, n); this.audio.beep(n <= 0); }
+        big = n > 0 ? { text: String(n) } : { text: t('Go'), tone: 'go' };
+      }
     } else if (e.car.tumble) big = e.car.tumble.rolls >= 1 ? { text: t('{n}× roll', { n: Math.floor(e.car.tumble.rolls) }), tone: 'bad' } : e.car.tumble.atRest ? { text: t('Off the road'), tone: 'bad' } : null;
-    else if (e.out) big = { text: e.dq ? t('Disqualified') : t('Wrecked'), tone: 'bad' };
+    else if (e.out) big = { text: e.dq === 'Pulled over by the police' ? t('Pulled over') : e.dq ? t('Disqualified') : t('Wrecked'), tone: 'bad' };
+    else if (race.verdict !== null) big = race.entries[race.verdict] === e ? { text: t('Won'), tone: 'go' } : { text: t('Lost'), tone: 'bad' };
     else if (e.finishTime !== null) big = { text: t('Finish'), tone: 'go' };
     const saveable = this.saveable = !me.ai && me.out && !this.replaying && !race.late && this.rewindsLeft > 0 && !!this.rewinder;
     if (saveable) big = { text: t('{key} to rewind', { key: label('rewind') }), tone: 'bad' };

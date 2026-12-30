@@ -32,6 +32,11 @@ export interface Racer {
   /** 0..3: how much they have against you, and when they last cooled off. */
   grudge?: number;
   cooled?: number;
+  /** 0..3: how well you get on. Whole numbers matter: see BOND in balance.ts. */
+  bond?: number;
+  /** Put by for a better car, and how many times they have changed something since you met. */
+  savings?: number;
+  changes?: number;
   /** Followed you here from the last region. */
   followed?: boolean;
 }
@@ -45,7 +50,7 @@ const PROS = [
   { skill: 0.96, carId: 'tengu', upgrades: { engine: 2, suspension: 3, brakes: 2, weight: 1 } },
 ] satisfies { skill: number; carId: string; upgrades: Upgrades }[];
 /** Price band of the cars people drive in each region. */
-const BAND: [number, number][] = [[0, 7500], [3000, 15000], [7000, 26000], [14000, 42000], [22000, 1e9]];
+export const BAND: [number, number][] = [[0, 7500], [3000, 15000], [7000, 26000], [14000, 42000], [22000, 1e9]];
 
 export function makeRegion(run: string, index: number, country: CountryId = 'japan'): Region {
   const land = countryOf(country), roads = new Rng(`${run}:roads:${index}`);

@@ -178,10 +178,12 @@ describe('the garage', () => {
   });
   it('makes every upgrade an improvement on every car it fits', () => {
     for (const car of CARS) for (const u of UPGRADES) {
+      // Does nothing until you adjust it.
+      if (u.id === 'gears') continue;
       if (u.allowed && !u.allowed(car)) continue;
       u.levels.forEach((_, i) => {
         const base = specOf({ carId: car.id, upgrades: {} }), s = specOf({ carId: car.id, upgrades: { [u.id]: i + 1 } });
-        const better = performanceIndex(s) > performanceIndex(base) || s.rollPerG < base.rollPerG || (s.brakeMass ?? 1) > (base.brakeMass ?? 1) || s.lsdRear > base.lsdRear || s.lsdFront > base.lsdFront || (s.nitrous ?? 0) > 0;
+        const better = performanceIndex(s) > performanceIndex(base) || s.rollPerG < base.rollPerG || (s.brakeMass ?? 1) > (base.brakeMass ?? 1) || s.lsdRear > base.lsdRear || s.lsdFront > base.lsdFront || (s.nitrous ?? 0) > 0 || s.downforce > base.downforce;
         expect(better, `${u.id} ${i + 1} on ${car.id}`).toBe(true);
       });
     }

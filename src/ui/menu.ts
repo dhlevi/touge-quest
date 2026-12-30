@@ -23,6 +23,8 @@ export interface Setup {
   weather: Weather; time: TimeOfDay; season: Season; fog: FogKind | 'none'; country: CountryId; road: RoadKind; coast: boolean; hazards: 'off' | 'some' | 'busy';
   carId: string; tyre: TyreId; paint: Paint | null; format: RaceMode;
   rival: RivalId | 'none'; rivalCar: string;
+  /** Cat and mouse and drift battles: who goes first. */
+  start: 'front' | 'behind';
   mode: 'drive' | 'watch';
   gearbox: Gearbox;
   /** On a touch screen. */
@@ -33,7 +35,7 @@ export interface Setup {
 }
 export const DEFAULT_SETUP: Setup = {
   seed: 'akagi', length: 2200, direction: 'downhill', weather: 'dry', time: 'dusk', season: 'autumn', fog: 'none', country: 'japan', road: 'tarmac', coast: false, hazards: 'off',
-  carId: 'tanuki', tyre: 'street', paint: null, format: 'race', rival: 'regular', rivalCar: 'suzume', mode: 'drive', gearbox: 'auto', steering: 'slide', driftAssist: 'on', racingLine: 'off',
+  carId: 'tanuki', tyre: 'street', paint: null, format: 'race', rival: 'regular', rivalCar: 'suzume', start: 'front', mode: 'drive', gearbox: 'auto', steering: 'slide', driftAssist: 'on', racingLine: 'off',
   // Blur and shake can make people ill, so respect the system setting.
   speedFx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full',
 };
@@ -161,9 +163,10 @@ export class Menu {
             ...drivingChoices(s, (p) => this.set(p)))),
         h('section', {},
           h('h2', {}, t('Rival')),
-          this.choice('format', 'What wins', (Object.keys(MODE_NAME) as RaceMode[]).map((m) => [m, { race: 'First to the line', drift: 'Most drift points', rally: 'Rally: fastest run', regularity: 'Rally: closest to target speed' }[m]])),
+          this.choice('format', 'What wins', (Object.keys(MODE_NAME) as RaceMode[]).map((m) => [m, { race: 'First to the line', drift: 'Most drift points', rally: 'Rally: fastest run', regularity: 'Rally: closest to target speed', timed: 'Timed: one at a time', chase: 'Cat and mouse', battle: 'Drift battle' }[m]])),
           this.choice('rival', 'Who shows up', [['none', 'Nobody'], ['rookie', RIVALS.rookie.name], ['regular', RIVALS.regular.name], ['ace', RIVALS.ace.name]]),
           rivalOn && h('p', { class: 'blurb' }, t(RIVALS[s.rival as RivalId].note)),
+          rivalOn && (s.format === 'chase' || s.format === 'battle') && this.choice('start', 'You start', [['front', 'In front'], ['behind', 'Behind']]),
           rivalOn && this.choice('rivalCar', 'Their car', CARS.map((c) => [c.id, c.name.split(' ')[0]])),
           this.choice('mode', 'You are', [['drive', 'Driving'], ['watch', 'Watching']]))),
       h('footer', {},

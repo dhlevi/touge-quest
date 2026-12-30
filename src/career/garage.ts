@@ -6,7 +6,7 @@ import type { Damage } from '../sim/vehicle';
 import { DEALER_LIMIT } from './balance';
 import type { Rng } from '../sim/rng';
 
-export type UpgradeId = 'engine' | 'exhaust' | 'brakes' | 'suspension' | 'chassis' | 'weight' | 'diff' | 'nitrous';
+export type UpgradeId = 'engine' | 'exhaust' | 'brakes' | 'suspension' | 'chassis' | 'weight' | 'diff' | 'nitrous' | 'gears' | 'aero';
 
 export interface Upgrade {
   id: UpgradeId;
@@ -42,11 +42,39 @@ export const UPGRADES: Upgrade[] = [
     apply: (s) => { if (s.lsdFront > 0) s.lsdFront = Math.max(s.lsdFront, 0.6); if (s.lsdRear > 0) s.lsdRear = Math.max(s.lsdRear, 0.75); } },
   { id: 'nitrous', name: 'Nitrous', levels: ['One bottle: 4 seconds a race', 'Two bottles: 8 seconds'], share: [0.06, 0.1], floor: [500, 900], days: [1, 1], allowed: ice,
     apply: (s, l) => { s.nitrous = at(l, [4, 8]); } },
+  { id: 'gears', name: 'Gearing', levels: ['Final drive kit: set the gearing yourself'], share: [0.04], floor: [300], days: [1], apply: () => {} },
+  { id: 'aero', name: 'Aero', levels: ['Lip and splitter: a little grip at speed', 'Big wing: real downforce, some drag'], share: [0.04, 0.09], floor: [250, 800], days: [1, 1],
+    apply: (s, l) => { s.downforce += at(l, [0.35, 0.95]); s.cdA += at(l, [0.015, 0.06]); } },
 ];
+
+/** What can be adjusted on a car once the right part is fitted. Free, and there is no best setting: each end gives something up. */
+export type TuneId = 'gearing' | 'brakes' | 'springs' | 'balance' | 'camber' | 'wing';
+export type Tune = Partial<Record<TuneId, number>>;
+/** Steps either side of the middle. */
+export const TUNE_STEPS = 2;
+export interface Adjustment {
+  id: TuneId;
+  name: string;
+  /** What you get at each end. */
+  low: string;
+  high: string;
+  needs: { id: UpgradeId; level: number };
+  /** `k` runs from -1 to 1. */
+  apply(s: CarSpec, k: number): void;
+}
+export const TUNING: Adjustment[] = [
+  { id: 'gearing', name: 'Gearing|setup', low: 'Short: quicker out of corners', high: 'Tall: fewer gear changes, more top speed', needs: { id: 'gears', level: 1 }, apply: (s, k) => { s.finalDrive *= 1 - 0.14 * k; } },
+  { id: 'brakes', name: 'Brake balance', low: 'Rear: turns in under braking', high: 'Front: stops straight', needs: { id: 'brakes', level: 1 }, apply: (s, k) => { s.brakeBias += 0.09 * k; } },
+  { id: 'springs', name: 'Springs', low: 'Soft: grip on wet or loose roads', high: 'Stiff: sharp on smooth tarmac', needs: { id: 'suspension', level: 1 }, apply: (s, k) => { s.stiff = k; s.rollPerG *= 1 - 0.3 * k; } },
+  { id: 'balance', name: 'Handling balance', low: 'Tail happy', high: 'Safe and steady', needs: { id: 'chassis', level: 1 }, apply: (s, k) => { s.rollFront += 0.1 * k; } },
+  { id: 'camber', name: 'Camber', low: 'Upright: brakes and pulls away better', high: 'Leaned in: more grip in corners, more wear', needs: { id: 'suspension', level: 2 }, apply: (s, k) => { s.camber = k; } },
+  { id: 'wing', name: 'Wing angle', low: 'Flat: less drag', high: 'Steep: more grip at speed', needs: { id: 'aero', level: 2 }, apply: (s, k) => { s.downforce += 0.45 * k; s.cdA += 0.045 * k; } },
+];
+export const canTune = (car: Pick<OwnedCar, 'upgrades'>, a: Adjustment) => (car.upgrades[a.needs.id] ?? 0) >= a.needs.level;
 export const upgradeById = (id: UpgradeId) => UPGRADES.find((u) => u.id === id)!;
 export type Upgrades = Partial<Record<UpgradeId, number>>;
 
-export interface Job { label: string; days: number; done: { kind: 'repair' } | { kind: 'upgrade'; id: UpgradeId; level: number } }
+export interface Job { label: string; days: number; done: { kind: 'repair' } | /** Held by somebody, and handed back as it was. */ { kind: 'release' } | { kind: 'upgrade'; id: UpgradeId; level: number } }
 
 export interface OwnedCar {
   uid: number;
@@ -59,6 +87,8 @@ export interface OwnedCar {
   fitted: TyreId;
   /** Left out: as it left the factory. */
   paint?: Paint;
+  /** Left out, or at 0: the middle. */
+  tune?: Tune;
   job: Job | null;
 }
 
@@ -67,12 +97,13 @@ export function newCar(uid: number, carId: string): OwnedCar {
 }
 
 const cache = new Map<string, CarSpec>();
-export function specOf(car: Pick<OwnedCar, 'carId' | 'upgrades'>): CarSpec {
-  const key = car.carId + JSON.stringify(car.upgrades);
+export function specOf(car: Pick<OwnedCar, 'carId' | 'upgrades' | 'tune'>): CarSpec {
+  const key = car.carId + JSON.stringify(car.upgrades) + JSON.stringify(car.tune ?? 0);
   let s = cache.get(key);
   if (!s) {
     s = structuredClone(carById(car.carId));
     for (const u of UPGRADES) { const l = car.upgrades[u.id]; if (l) u.apply(s, l); }
+    for (const a of TUNING) { const k = car.tune?.[a.id]; if (k && canTune(car, a)) a.apply(s, k / TUNE_STEPS); }
     cache.set(key, s);
   }
   return s;

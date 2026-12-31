@@ -161,4 +161,5 @@ npm test         # sim tests, no browser needed
 npm run bench    # performance figures, AI times and crash rates: run after touching physics
 npm run balance  # plays whole careers with a scripted driver, to check the economy
 npm run build    # type-check and bundle to dist/
+npm run build:itch # the same, zipped for itch.io: dist/touge-quest-itch.zip
 ```
